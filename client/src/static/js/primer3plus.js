@@ -116,6 +116,9 @@ function loadSetFileFromServer() {
     .post(`${API_URL}/settingsFile`, formData)
     .then(res => {
         if (res.status === 200) {
+          // The server files set only some tags: everything else, the
+          // sequence included, starts from the defaults as with "Default"
+          setHTMLParameters(defSet);
           loadP3File("set", res.data);
           window.gb_exons = "";
           document.getElementById('P3P_DEBUG_TXT_INPUT').value = res.data;
@@ -949,22 +952,25 @@ function createSVG(amp_temp, amp_vals, melt) {
     }
     winYend = parseInt(winYend * 10 + 0.5) / 10.0;
   }
+  // amplicon3_core calculates the curves from 60 to 100 C
+  var tempMin = 60.0;
+  var tempMax = 100.0;
   var retVal = "<polyline fill='none' stroke-linejoin='round' stroke='";
   retVal +=  col + "' stroke-width='1.2' points='";
   for (var i = 0; i < amp_vals.length; i++) {
-      var xPos = parseFloat(amp_temp[i] - 60.0) / (95.0 - 60.0) * 500;
+      var xPos = parseFloat(amp_temp[i] - tempMin) / (tempMax - tempMin) * 500;
       var yPos = 300 - parseFloat(amp_vals[i]) / winYend * 300;
       retVal += xPos + "," + yPos + " ";
   }
   retVal += "' />";
   // The X-Axis
   var xStep = 5;
-  for (var i = 0; (i * xStep + 60.0) < (95.0 + xStep); i++) {
-      var xPos = (i * xStep) / (95.0 - 60.0) * 500;
+  for (var i = 0; (i * xStep + tempMin) < (tempMax + xStep); i++) {
+      var xPos = (i * xStep) / (tempMax - tempMin) * 500;
       retVal += "<line x1='" + xPos + "' y1='300' x2='" + xPos + "' y2='" + 307 + "' stroke-width='2' stroke='black' />";
       retVal += "<text x='" + xPos + "' y='" + 326;
       retVal += "' font-family='Arial' font-size='15' fill='black' text-anchor='middle'>";
-      retVal += (i * xStep + 60.0) + "</text>";
+      retVal += (i * xStep + tempMin) + "</text>";
   }
   // The Y-Axis
   for (var i = 0; i *  winYstep < winYend + winYstep; i++) {
@@ -2345,7 +2351,7 @@ function setHTMLParameters(para) {
   for (var tag in para) {
     if (para.hasOwnProperty(tag)) {
       currSet[tag] = para[tag][0];
-      setHtmlTagValue(tag, para[tag][0]);	     
+      setHtmlTagValue(tag, para[tag][0]);
     }
   }
 }
@@ -3255,7 +3261,7 @@ function createSaveFileString(sel) {
   // Fix data for Primer3
   if (sel == "primer3") {
     data["PRIMER_EXPLAIN_FLAG"] = "1";
-    data["PRIMER_THERMODYNAMIC_PARAMETERS_PATH"] = "Add Path to the Primer3 /src/primer3_config/ folder";
+    // No PRIMER_THERMODYNAMIC_PARAMETERS_PATH: Primer3 3.0 has the parameters built in
     if (data.hasOwnProperty("PRIMER_INTERNAL_MISHYB_LIBRARY") &&
         ((data["PRIMER_INTERNAL_MISHYB_LIBRARY"] == "NONE") ||
          (data["PRIMER_INTERNAL_MISHYB_LIBRARY"] == ""))) {
@@ -3271,22 +3277,11 @@ function createSaveFileString(sel) {
         if (tag.startsWith("SEQUENCE_") && (data[tag] == "")) {
           delete data[tag];
         }
-        if (tag.startsWith("PRIMER_MUST_MATCH_") && (data[tag] == "")) {
-          delete data[tag];
-        }
-        if (tag.startsWith("PRIMER_INTERNAL_MUST_MATCH_") && (data[tag] == "")) {
-          delete data[tag];
-        }
+        // Primer3 has no "not set" value for these two and rejects an empty one
         if (tag.startsWith("PRIMER_PRODUCT_MAX_TM") && (data[tag] == "")) {
           delete data[tag];
         }
         if (tag.startsWith("PRIMER_PRODUCT_MIN_TM") && (data[tag] == "")) {
-          delete data[tag];
-        }
-        if (tag.startsWith("PRIMER_PRODUCT_OPT_SIZE") && (data[tag] == "")) {
-          delete data[tag];
-        }
-        if (tag.startsWith("PRIMER_PRODUCT_OPT_TM") && (data[tag] == "")) {
           delete data[tag];
         }
       }

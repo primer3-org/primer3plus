@@ -11,7 +11,7 @@ Primer3Plus is a web interface for [Primer3](https://github.com/primer3-org/prim
 
 ## Commands
 
-Primer3 (build once). The server runs with Primer3 from https://github.com/primer3-org/primer3. Running `make` in its `src/` folder builds both `primer3_core` and `amplicon3_core`:
+Primer3 (build once). The server runs with Primer3 from https://github.com/primer3-org/primer3. Only the coming release 3.0 is supported: the server reads its exit codes (`p3_exit_codes.h`), and the client sends empty values that Primer3 2.6.1 rejects. Running `make` in its `src/` folder builds both `primer3_core` and `amplicon3_core`:
 
 ```bash
 git clone https://github.com/primer3-org/primer3.git

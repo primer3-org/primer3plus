@@ -55,11 +55,14 @@ MAX_TEMPLATE_LENGTH = 100000  # longest SEQUENCE_TEMPLATE in bp
 MAX_NUM_RETURN = 100          # most primer pairs a run may return (PRIMER_NUM_RETURN)
 P3_MEMORY_LIMIT_MB = 250      # address space of primer3_core; 100,000 bp need about 200 MB
 
-# Exit codes of primer3_core (p3_exit_codes.h in Primer3). Primer3 2.6.1
-# ended with -2 and -4 instead, which arrive here as 254 and 252.
-P3_EXIT_OUT_OF_MEMORY = (2, 254)
-P3_EXIT_EMPTY_INPUT = (3,)
-P3_EXIT_INPUT_ERROR = (4, 252)
+# Exit codes of primer3_core and amplicon3_core (p3_exit_codes.h in Primer3 3.0).
+# A negative returncode from subprocess means the program was killed by a signal.
+P3_EXIT_OK = 0
+P3_EXIT_USAGE = 1           # invalid command line options
+P3_EXIT_OUT_OF_MEMORY = 2
+P3_EXIT_EMPTY_INPUT = 3     # no input record (primer3_core)
+P3_EXIT_INPUT_ERROR = 4     # the input cannot be read or used
+P3_EXIT_OUTPUT_ERROR = 5    # the output cannot be written
 
 # Tags that make Primer3 read or write files at paths taken from the request.
 # runprimer3 deletes these lines before the input reaches Primer3.
@@ -194,28 +197,85 @@ def limitP3Memory():
     resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
 
 
-def p3ExitMessage(returncode, errorFile):
+def outputHasPrimerError(outFile):
+    """True if the Primer3 output contains a PRIMER_ERROR line"""
+    if not os.path.exists(outFile):
+        return False
+    with open(outFile, "r") as outHandle:
+        for line in outHandle:
+            if line.startswith("PRIMER_ERROR="):
+                return True
+    return False
+
+
+def readP3ErrorFile(errorFile):
+    """Text of the --error file of primer3_core, without the program name
+       in front of each line, lines joined with "; " """
+    lines = []
+    if os.path.exists(errorFile):
+        with open(errorFile, "r") as errHandle:
+            for line in errHandle:
+                line = line.strip()
+                if line.startswith("primer3_core: "):
+                    line = line[len("primer3_core: "):]
+                if line != "":
+                    lines.append(line)
+    return "; ".join(lines)
+
+
+def p3ExitMessage(returncode, outFile, errorFile):
     """Message about how primer3_core ended, "" if there is nothing to add"""
-    if returncode == 0:
+    if returncode == P3_EXIT_OK:
         return ""
-    if returncode in P3_EXIT_INPUT_ERROR:
-        # Primer3 also wrote the problem as PRIMER_ERROR into its output
+    if returncode == P3_EXIT_INPUT_ERROR and outputHasPrimerError(outFile):
+        # Primer3 wrote the problem as PRIMER_ERROR into its output,
+        # the page shows it from there
         return ""
-    if returncode in P3_EXIT_OUT_OF_MEMORY:
+    if returncode == P3_EXIT_OUT_OF_MEMORY:
         return "Primer3 needed more than " + str(P3_MEMORY_LIMIT_MB) + " MB of memory."
-    if returncode in P3_EXIT_EMPTY_INPUT:
+    if returncode == P3_EXIT_EMPTY_INPUT:
         return "Primer3 received no input."
-    if returncode < 0:
+    if returncode == P3_EXIT_USAGE:
+        # The error file then holds the usage text, not worth showing
+        return "Primer3 was called with invalid options."
+    if returncode == P3_EXIT_INPUT_ERROR:
+        message = "Primer3 could not use the input"
+    elif returncode == P3_EXIT_OUTPUT_ERROR:
+        message = "Primer3 could not write its output"
+    elif returncode < 0:
         message = "Primer3 stopped unexpectedly (signal " + str(-returncode) + ")"
     else:
         message = "Primer3 stopped unexpectedly (exit code " + str(returncode) + ")"
+    details = readP3ErrorFile(errorFile)
+    if details != "":
+        message += ": " + details
+    else:
+        message += "."
+    return message
+
+
+def a3ExitMessage(returncode, errorFile):
+    """Message about how amplicon3_core ended, "" if it ran without error"""
+    if returncode == P3_EXIT_OK:
+        return ""
+    if returncode == P3_EXIT_OUT_OF_MEMORY:
+        return "Amplicon3 ran out of memory."
+    # amplicon3_core writes its problem as a line "amplicon3_core ERROR: ..."
     details = ""
     if os.path.exists(errorFile):
         with open(errorFile, "r") as errHandle:
-            details = errHandle.read().strip().replace("\n", "; ")
+            for line in errHandle:
+                pos = line.find(" ERROR: ")
+                if pos >= 0:
+                    details = line[pos + len(" ERROR: "):].strip()
     if details != "":
-        message += ": " + details
-    return message
+        return details[0].upper() + details[1:]
+    if returncode == P3_EXIT_USAGE:
+        # The error file then holds the usage text, not worth showing
+        return "Amplicon3 was called with invalid options."
+    if returncode < 0:
+        return "Amplicon3 stopped unexpectedly (signal " + str(-returncode) + ")."
+    return "Amplicon3 stopped unexpectedly (exit code " + str(returncode) + ")."
 
 
 def p3_watchdog(proc, stat):
@@ -365,7 +425,7 @@ def runp3():
                         if stat['timeout'] and not proc.returncode == 100:
                             p3p_err_str += "Error: Primer3 was teminated due to long runtime of more than " + str(KILLTIME)  + " seconds!"
                         if not stat['timeout']:
-                            p3p_err_str += p3ExitMessage(proc.returncode, p3efile)
+                            p3p_err_str += p3ExitMessage(proc.returncode, outfile, p3efile)
                     except OSError as e:
                         if e.errno == errno.ENOENT:
                             return jsonify(errors = [{"title": "Binary ./primer3core not found!"}]), 400
@@ -837,8 +897,8 @@ def runa3():
                         return jsonify(errors = [{"title": "Tm calculation algorithm must be 0 or 1"}]), 400
 
                     if float(dat_temp) != -10.0:
-                        if float(dat_temp) < 1.0 or float(dat_temp) > 99.0:
-                            return jsonify(errors = [{"title": "Measured melting Temp. must be 1.0 - 99.0."}]), 400
+                        if float(dat_temp) < 1.0 or float(dat_temp) > 100.0:
+                            return jsonify(errors = [{"title": "Measured melting Temp. must be 1.0 - 100.0."}]), 400
 
                     # Do not trust user input for command line
                     dat_out = '2'
@@ -893,15 +953,11 @@ def runa3():
                             return jsonify(errors = [{"title": "Amplicon3 Binary not found!"}]), 400
                         else:
                             return jsonify(errors = [{"title": "OSError " + str(e.errno)  + " running binary ./hybrid-ss-min!"}]), 400
-            all_err = ""
-            if os.path.exists(errfile):
-                with open(errfile, "r") as err:
-                    all_err = err.read()
-                    if (all_err != ""):
-                        if (p3p_err_str != ""):
-                            p3p_err_str += ";"
-                        p3p_err_str += all_err
-                        state = "Error"
+            if not stat['timeout']:
+                a3err = a3ExitMessage(proc.returncode, errfile)
+                if a3err != "":
+                    p3p_err_str += a3err
+                    state = "Error"
             if os.path.exists(logfile):
                 with open(logfile, "r") as out:
                     data = out.read()
