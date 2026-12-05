@@ -27,10 +27,12 @@ var primer3plus_version = "3.4.0";
 // Keep in sync with GB_ALLOWED_HOSTS in server/server.py.
 const GB_ALLOWED_HOSTS = ["genome.ucsc.edu", "genome-euro.ucsc.edu", "genome-asia.ucsc.edu"];
 
-// SEQUENCE_ tags that belong to the bases of one template: positions on it
-// and the quality values of its bases. A sequence loaded from a FASTA,
-// GenBank, EMBL or text file sets them back to their defaults.
+// SEQUENCE_ tags that belong to the bases of one template: the position of
+// its first base, positions on it and the quality values of its bases. A
+// sequence loaded from a FASTA, GenBank, EMBL or text file sets them back to
+// their defaults.
 const SEQUENCE_POSITION_TAGS = [
+  "SEQUENCE_FIRST_BASE_INDEX",
   "SEQUENCE_EXCLUDED_REGION", "SEQUENCE_TARGET", "SEQUENCE_INCLUDED_REGION",
   "SEQUENCE_OVERLAP_JUNCTION_LIST", "SEQUENCE_INTERNAL_EXCLUDED_REGION",
   "SEQUENCE_INTERNAL_OVERLAP_JUNCTION_LIST", "SEQUENCE_PRIMER_PAIR_OK_REGION_LIST",
@@ -455,7 +457,7 @@ function checkForUUID() {
                 } else {
                   // Without exons the template is the genomic sequence:
                   // count positions as the genome browser does
-                  setHtmlTagValue('PRIMER_FIRST_BASE_INDEX', "" + genomeBrowserFirstBase());
+                  setHtmlTagValue('SEQUENCE_FIRST_BASE_INDEX', "" + genomeBrowserFirstBase());
                 }
               } else if (exonEle !== null) {
                 // Exons without a genome position are of no use
@@ -511,19 +513,19 @@ function showGenomeBrowserState() {
 }
 
 // Ends a genome browser session when another sequence replaces the one from
-// the genome browser: empties the P3P_GB_* fields and sets the first base
-// index back to 1. Outside a session it changes nothing, so that a first
-// base index the user chose stays.
+// the genome browser: empties the P3P_GB_* fields and the first base index
+// of the genome browser sequence (SEQUENCE_FIRST_BASE_INDEX). Outside a
+// session it changes nothing.
 function endGenomeBrowserSession() {
   if (!hasGenomeBrowserSession()) {
     return;
   }
   var gbTags = ["P3P_GB_RETURN_PATH", "P3P_GB_DB", "P3P_GB_POSITION", "P3P_GB_EXONS",
-                "P3P_GB_RAW_SEQUENCE", "P3P_GB_ORIENTATION", "P3P_GB_FILE"];
+                "P3P_GB_RAW_SEQUENCE", "P3P_GB_ORIENTATION", "P3P_GB_FILE",
+                "SEQUENCE_FIRST_BASE_INDEX"];
   for (var i = 0; i < gbTags.length; i++) {
     setHtmlTagValue(gbTags[i], "");
   }
-  setHtmlTagValue('PRIMER_FIRST_BASE_INDEX', "1");
   showGenomeBrowserState();
 }
 
@@ -703,7 +705,7 @@ function showGenomeBrowserInfo() {
 
 // Position of the first base of the genomic sequence on the chromosome, as
 // the UCSC Genome Browser shows it (first base = 1). Used as
-// PRIMER_FIRST_BASE_INDEX, so that all positions on the page are
+// SEQUENCE_FIRST_BASE_INDEX, so that all positions on the page are
 // chromosome positions. Returns 1 if the position cannot be read.
 function genomeBrowserFirstBase() {
   var region = readGbPosition();
@@ -711,7 +713,7 @@ function genomeBrowserFirstBase() {
     return 1;
   }
   var firstBase = region.start + 1;
-  // Largest PRIMER_FIRST_BASE_INDEX Primer3 accepts
+  // Largest SEQUENCE_FIRST_BASE_INDEX Primer3 accepts
   if (firstBase > 1073741823) {
     return 1;
   }
@@ -738,7 +740,7 @@ function pocGenomeBrowserORF(sel) {
       eleSeq.value = exonSeq;
     }
     var firstBase = 1;
-    setHtmlTagValue('PRIMER_FIRST_BASE_INDEX', "" + firstBase);
+    setHtmlTagValue('SEQUENCE_FIRST_BASE_INDEX', "" + firstBase);
 
     // exonBound[i] bases lie before the junction: the last of them has the
     // position exonBound[i] - 1 + firstBase
@@ -841,7 +843,7 @@ function loadOrfGenome() {
   if (eleSeq !== null) {
     eleSeq.value = exonSeq;
   }
-  setHtmlTagValue('PRIMER_FIRST_BASE_INDEX', "" + genomeBrowserFirstBase());
+  setHtmlTagValue('SEQUENCE_FIRST_BASE_INDEX', "" + genomeBrowserFirstBase());
   var eleExcl = document.getElementById('SEQUENCE_EXCLUDED_REGION');
   if (eleExcl !== null) {
     eleExcl.value = "";
@@ -1329,7 +1331,7 @@ function uploadToPrimer3Manager(){
   } 
   if (results.hasOwnProperty("PRIMER_PAIR_NUM_RETURNED") && (parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) > 0 )) {
     var seq = results["SEQUENCE_TEMPLATE"];
-    var fistBase = parseInt(saveGetTag("PRIMER_FIRST_BASE_INDEX"));  
+    var fistBase = resultFirstBase(results);
     for (var pairCount = 0 ; pairCount < parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) ; pairCount++) {
       if ((results["PRIMER_PAIR_" + pairCount + "_SELECTED"] == "1") || selAll) {
         var primSet = {};	      
@@ -1933,7 +1935,7 @@ function createHTMLsequence(res, primerNr) {
   }      
   var seq = res["SEQUENCE_TEMPLATE"];
   var format = seq.replace(/\w/g, "N");
-  var firstBase = parseInt(res["PRIMER_FIRST_BASE_INDEX"]);
+  var firstBase = resultFirstBase(res);
   var targets;
   if (res.hasOwnProperty("SEQUENCE_INCLUDED_REGION") &&
       (res["SEQUENCE_INCLUDED_REGION"] != "")) {
@@ -2249,6 +2251,39 @@ function resultOrFormTag(tag) {
   return saveGetTag(tag);
 }
 
+// The index of the first base of the sequence in the form, as Primer3 takes
+// it: SEQUENCE_FIRST_BASE_INDEX if it is set, otherwise
+// PRIMER_FIRST_BASE_INDEX. All positions on the sequence count from it.
+// Returns 0 if neither holds a value.
+function formFirstBase() {
+  var seqIndex = getHtmlTagValue("SEQUENCE_FIRST_BASE_INDEX");
+  if ((seqIndex !== null) && (seqIndex.trim() != "")) {
+    return parseInt(seqIndex);
+  }
+  var primerIndex = getHtmlTagValue("PRIMER_FIRST_BASE_INDEX");
+  if ((primerIndex !== null) && (primerIndex.trim() != "")) {
+    return parseInt(primerIndex);
+  }
+  return 0;
+}
+
+// The index of the first base in the result res. Primer3 copies its input
+// into the output, so res holds the tags it counted from:
+// SEQUENCE_FIRST_BASE_INDEX if it was set, otherwise
+// PRIMER_FIRST_BASE_INDEX. Without either the form decides.
+function resultFirstBase(res) {
+  // "TAG=" with an empty value is stored as undefined
+  var seqIndex = res["SEQUENCE_FIRST_BASE_INDEX"];
+  if ((seqIndex !== undefined) && (seqIndex.trim() != "")) {
+    return parseInt(seqIndex);
+  }
+  var primerIndex = res["PRIMER_FIRST_BASE_INDEX"];
+  if ((primerIndex !== undefined) && (primerIndex.trim() != "")) {
+    return parseInt(primerIndex);
+  }
+  return formFirstBase();
+}
+
 function calcP3PResultAdditions(){
   // Name the primers
   var acLeft  = saveGetTag("P3P_PRIMER_NAME_ACRONYM_LEFT");
@@ -2264,7 +2299,7 @@ function calcP3PResultAdditions(){
   }
   if (results.hasOwnProperty("PRIMER_PAIR_NUM_RETURNED") && (parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) > 0 )) {
     var seq = results["SEQUENCE_TEMPLATE"];
-    var fistBase = parseInt(resultOrFormTag("PRIMER_FIRST_BASE_INDEX"));
+    var fistBase = resultFirstBase(results);
     for (var pairCount = 0 ; pairCount < parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) ; pairCount++) {
       // Add the amplicons
       var left  = results["PRIMER_LEFT_" + pairCount].split(',');
@@ -2713,10 +2748,7 @@ function initSelectionFeature() {
         event.preventDefault();
         var seqBox = document.getElementById("SEQUENCE_TEMPLATE");
         var start = cleanSeq(seqBox.value.substring(0, seqBox.selectionStart));
-        var firstBase = 0;
-        if (getHtmlTagValue("PRIMER_FIRST_BASE_INDEX")) {
-          firstBase = parseInt(getHtmlTagValue("PRIMER_FIRST_BASE_INDEX"));
-        }
+        var firstBase = formFirstBase();
         // Primer3 expects the base left of the junction
         var pos = start.length - 1 + firstBase;
         var addField = document.getElementById("SEQUENCE_OVERLAP_JUNCTION_LIST");
@@ -2761,7 +2793,7 @@ function checkRegionsfromSeq() {
     endGenomeBrowserSession();
     resetSequencePositions();
     add_message("mess", "The sequence is no longer the one from the UCSC Genome Browser: " +
-                        "positions count from 1 again.");
+                        "positions count from " + formFirstBase() + " again.");
     readMarkers = true;
   }
   if (readMarkers) {
@@ -2801,10 +2833,7 @@ function noteEmptySeq() {
 
 function readRegionsfromSeq() {
   var seq = document.getElementById("SEQUENCE_TEMPLATE").value;
-  var seqPos = 0;
-  if (getHtmlTagValue("PRIMER_FIRST_BASE_INDEX")) {
-    seqPos = parseInt(getHtmlTagValue("PRIMER_FIRST_BASE_INDEX"));
-  }
+  var seqPos = formFirstBase();
   var exc = "";
   var tar = "";
   var inc = "";
@@ -2912,10 +2941,7 @@ function setSelectionRegion(tag) {
   var seqBox = document.getElementById("SEQUENCE_TEMPLATE");
   var start = cleanSeq(seqBox.value.substring(0, seqBox.selectionStart));
   var center = cleanSeq(seqBox.value.substring(seqBox.selectionStart, seqBox.selectionEnd));
-  var firstBase = 0;
-  if (getHtmlTagValue("PRIMER_FIRST_BASE_INDEX")) {
-    firstBase = parseInt(getHtmlTagValue("PRIMER_FIRST_BASE_INDEX"));
-  }
+  var firstBase = formFirstBase();
   if (center.length < 1) {
     return;
   }
@@ -2976,10 +3002,7 @@ function clearSelectionRegion() {
 }
 
 function createSeqWithDeco(pointer) {
-  var firstBase = 0;
-  if (getHtmlTagValue("PRIMER_FIRST_BASE_INDEX")) {
-    firstBase = parseInt(getHtmlTagValue("PRIMER_FIRST_BASE_INDEX"));
-  }
+  var firstBase = formFirstBase();
   var seqBox = document.getElementById("SEQUENCE_TEMPLATE");
   var seq = cleanSeq(seqBox.value);
   seq = addSelDeco(seq, firstBase, "SEQUENCE_EXCLUDED_REGION", "<", ">");
@@ -3261,6 +3284,9 @@ function loadP3File(limit,txt) {
     if (txt.match(/^SEQUENCE_TEMPLATE=/m) != null) {
       // Another sequence replaces the one from the genome browser
       endGenomeBrowserSession();
+      // The first base index of the old sequence does not belong to the new
+      // one. Older files do not hold SEQUENCE_FIRST_BASE_INDEX at all.
+      setHtmlTagValue('SEQUENCE_FIRST_BASE_INDEX', "");
     }
   }
   var fileId = "";
@@ -3311,8 +3337,43 @@ function loadP3File(limit,txt) {
   if (sel == "res") {
     processResData();
   } else {
+    // Only an index from the file, sequence files do not set it
+    if ((sel != "seq") && currSet.hasOwnProperty("PRIMER_FIRST_BASE_INDEX")) {
+      convertOldFirstBaseIndex();
+    }
     showTaskSelection();
     showGenomeBrowserState();
+  }
+}
+
+// Older files give the position of the first base in PRIMER_FIRST_BASE_INDEX,
+// for example a chromosome position from the genome browser. Now
+// SEQUENCE_FIRST_BASE_INDEX holds the position and PRIMER_FIRST_BASE_INDEX
+// only chooses between positions counted from 0 or from 1. As in Primer3,
+// another value of PRIMER_FIRST_BASE_INDEX becomes the
+// SEQUENCE_FIRST_BASE_INDEX of a sequence that has none.
+function convertOldFirstBaseIndex() {
+  var primerIndex = getHtmlTagValue("PRIMER_FIRST_BASE_INDEX");
+  var seqIndex = getHtmlTagValue("SEQUENCE_FIRST_BASE_INDEX");
+  if ((primerIndex === null) || (seqIndex === null)) {
+    return;
+  }
+  // Primer3 reports a value that is no whole number itself
+  if (!(/^\s*-?\d+\s*$/.test(primerIndex))) {
+    return;
+  }
+  var oldIndex = parseInt(primerIndex);
+  if ((oldIndex == 0) || (oldIndex == 1)) {
+    return;
+  }
+  setHtmlTagValue("PRIMER_FIRST_BASE_INDEX", "1");
+  if (seqIndex.trim() == "") {
+    setHtmlTagValue("SEQUENCE_FIRST_BASE_INDEX", "" + oldIndex);
+    add_message("warn", "First Base Index " + oldIndex + " is the position of the first base: " +
+                        "moved to Sequence First Base Index, First Base Index set to 1.");
+  } else {
+    add_message("warn", "First Base Index " + oldIndex + " ignored, Sequence First Base Index " +
+                        "gives the position of the first base. First Base Index set to 1.");
   }
 }
 function initLoadCompareFunct() {
@@ -3603,8 +3664,20 @@ function createSaveFileString(sel) {
         }
       }
     }
-  } else {	  
+  } else {
     data = results;
+  }
+  // A sequence file holds the index its positions count from. With an empty
+  // SEQUENCE_FIRST_BASE_INDEX they count from PRIMER_FIRST_BASE_INDEX, which
+  // is a setting and not in the file: write its value instead. Only the file
+  // gets it, the form stays as it is.
+  if ((sel == "seq") && data.hasOwnProperty("SEQUENCE_FIRST_BASE_INDEX") &&
+      (data["SEQUENCE_FIRST_BASE_INDEX"].trim() == "")) {
+    var primerIndex = getHtmlTagValue("PRIMER_FIRST_BASE_INDEX");
+    // A value that is no whole number Primer3 reports itself
+    if ((primerIndex !== null) && (/^\s*-?\d+\s*$/.test(primerIndex))) {
+      data["SEQUENCE_FIRST_BASE_INDEX"] = "" + parseInt(primerIndex);
+    }
   }
   // Fix data for Primer3
   if (sel == "primer3") {

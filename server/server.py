@@ -313,6 +313,34 @@ def allowedReturnPath(path):
     return parts.hostname in GB_ALLOWED_HOSTS
 
 
+def inputError(message):
+    """Reply for input the server does not accept: no program runs, the page
+    shows the message in its message area (P3P_ERROR, no P3P_UUID)."""
+    return jsonify({"outfile": "P3P_ERROR=" + message + "\n"}), 200
+
+
+def readNumber(text, wholeNumber=False):
+    """The number in a Boulder-IO value, or None if the value is no number."""
+    try:
+        if wholeNumber:
+            return int(text.strip())
+        return float(text.strip())
+    except ValueError:
+        return None
+
+
+def readFirstBaseIndex(tags):
+    """The index of the first base, as Primer3 takes it from the Boulder-IO
+    tags in the dict tags: SEQUENCE_FIRST_BASE_INDEX if it is set, otherwise
+    PRIMER_FIRST_BASE_INDEX, whose default in Primer3 is 0. Positions count
+    from it. Returns None if the value that applies is no whole number."""
+    seqIndex = tags.get('SEQUENCE_FIRST_BASE_INDEX', '')
+    if seqIndex.strip() != "":
+        return readNumber(seqIndex, wholeNumber=True)
+    primerIndex = tags.get('PRIMER_FIRST_BASE_INDEX', '0')
+    return readNumber(primerIndex, wholeNumber=True)
+
+
 def cleanSequence(text):
     """Keeps the bases of a sequence as the client does (cleanSeq() in
     primer3plus.js): the IUPAC codes for ambiguous bases become N and U
@@ -438,10 +466,8 @@ def createBedText(form, outData):
             orfLength += exonLength
         if templateLength != orfLength:
             return ""
-    # Primer3 counts positions from PRIMER_FIRST_BASE_INDEX, its default is 0
-    try:
-        firstBase = int(outData.get('PRIMER_FIRST_BASE_INDEX', '0'))
-    except ValueError:
+    firstBase = readFirstBaseIndex(outData)
+    if firstBase is None:
         return ""
 
     position = chrom + ':' + str(regionStart + 1) + '-' + str(regionEnd)
@@ -594,10 +620,10 @@ def runp3():
             # shows the message in its message area (P3P_ERROR, no P3P_UUID)
             modin, liberr = rewriteLibraries(modin)
             if liberr:
-                return jsonify({"outfile": "P3P_ERROR=" + liberr + "\n"}), 200
+                return inputError(liberr)
             inputerr = checkP3Input(modin)
             if inputerr:
-                return jsonify({"outfile": "P3P_ERROR=" + inputerr + "\n"}), 200
+                return inputError(inputerr)
             with open(infile, "w") as infileHandle:
                 infileHandle.write(modin)
 
@@ -704,6 +730,7 @@ def runprefold():
             dat_mv = 0.0
             dat_dv = 0.0
             dat_start = 0
+            dat_seq_start = None  # SEQUENCE_FIRST_BASE_INDEX, None if not set
             dat_id = ""
             dat_seq = ""
             dat_use_seq = ""
@@ -719,18 +746,27 @@ def runprefold():
                             curr = line.split("=")
                             if len(curr) != 2:
                                 continue
+                            # Numbers are checked below: None if no number
                             if curr[0] == "PRIMER_ANNEALING_TEMP":
-                                dat_temp = re.sub(r"[^0-9\.]", "", curr[1])
-                                data += "PRIMER_ANNEALING_TEMP=" + dat_temp + "\n"
+                                dat_temp = readNumber(curr[1])
+                                data += "PRIMER_ANNEALING_TEMP=" + curr[1].strip() + "\n"
                             if curr[0] == "PRIMER_SALT_DIVALENT":
-                                dat_dv = re.sub(r"[^0-9\.]", "", curr[1])
-                                data += "PRIMER_SALT_DIVALENT=" + dat_dv + "\n"
+                                dat_dv = readNumber(curr[1])
+                                data += "PRIMER_SALT_DIVALENT=" + curr[1].strip() + "\n"
                             if curr[0] == "PRIMER_SALT_MONOVALENT":
-                                dat_mv = re.sub(r"[^0-9\.]", "", curr[1])
-                                data += "PRIMER_SALT_MONOVALENT=" + dat_mv + "\n"
+                                dat_mv = readNumber(curr[1])
+                                data += "PRIMER_SALT_MONOVALENT=" + curr[1].strip() + "\n"
                             if curr[0] == "PRIMER_FIRST_BASE_INDEX":
-                                dat_start = int(re.sub(r"[^0-9]", "", curr[1]))
+                                dat_start = readNumber(curr[1], wholeNumber=True)
+                                if dat_start is None:
+                                    return inputError("First Base Index must be a whole number.")
                                 data += "PRIMER_FIRST_BASE_INDEX=" + str(dat_start) + "\n"
+                            # An empty value means not set, as in Primer3
+                            if curr[0] == "SEQUENCE_FIRST_BASE_INDEX" and curr[1].strip() != "":
+                                dat_seq_start = readNumber(curr[1], wholeNumber=True)
+                                if dat_seq_start is None:
+                                    return inputError("Sequence First Base Index must be a whole number.")
+                                data += "SEQUENCE_FIRST_BASE_INDEX=" + str(dat_seq_start) + "\n"
                             if curr[0] == "SEQUENCE_ID":
                                 dat_id = re.sub(r"[^0-9A-Za-z _,\.]", "", curr[1])
                                 data += "SEQUENCE_ID=" + dat_id + "\n"
@@ -742,7 +778,7 @@ def runprefold():
                                         dat_incl_start = int(incl_spl[0])
                                         dat_incl_len = int(incl_spl[1])
                                     except ValueError:
-                                        return jsonify({"outfile": "P3P_ERROR=" + PREFOLD_REGION_ERROR + "\n"}), 200
+                                        return inputError(PREFOLD_REGION_ERROR)
                                     dat_incl_found = True
                             if curr[0] == "SEQUENCE_TEMPLATE":
                                 dat_seq = cleanSequence(curr[1])
@@ -751,37 +787,45 @@ def runprefold():
 
                         out.write(data)
 
+                        # Positions count from SEQUENCE_FIRST_BASE_INDEX if it
+                        # is set, otherwise from PRIMER_FIRST_BASE_INDEX
+                        if dat_seq_start is not None:
+                            dat_start = dat_seq_start
+
                         if dat_incl_found:
                             # Fold only the included region. One that does not
                             # fit is refused: the page shows the message.
                             dat_incl_start -= dat_start
                             if (dat_incl_start < 0 or dat_incl_len < 20 or
                                     dat_incl_start + dat_incl_len > len(dat_seq)):
-                                return jsonify({"outfile": "P3P_ERROR=" + PREFOLD_REGION_ERROR + "\n"}), 200
+                                return inputError(PREFOLD_REGION_ERROR)
                             dat_use_seq = dat_seq[dat_incl_start: (dat_incl_start + dat_incl_len)]
 
+                        # Input the server does not accept: UNAFold does not
+                        # run, the page shows the message. The range checks
+                        # also refuse values that are no number (None, nan).
                         if len(dat_use_seq) > 2000:
-                            return jsonify(errors = [{"title": "Sequence to long. Limit with SEQUENCE_INCLUDED_REGION to < 2000 bp."}]), 400
+                            return inputError("Sequence too long. Limit it with an Included Region to < 2000 bp.")
 
                         if len(dat_use_seq) < 20:
-                            return jsonify(errors = [{"title": "Sequence to short < 20 bp."}]), 400
+                            return inputError("Sequence too short (< 20 bp).")
 
-                        if float(dat_mv) < 1.0 or float(dat_mv) > 1000.0:
-                            return jsonify(errors = [{"title": "Monovalent ions must be 1.0 - 1000.0."}]), 400
+                        if dat_mv is None or not (1.0 <= dat_mv <= 1000.0):
+                            return inputError("Monovalent ions must be 1.0 - 1000.0.")
 
-                        if float(dat_dv) < 0.0 or float(dat_dv) > 1000.0:
-                            return jsonify(errors = [{"title": "Divalent ions must be 0.0 - 1000.0."}]), 400
+                        if dat_dv is None or not (0.0 <= dat_dv <= 1000.0):
+                            return inputError("Divalent ions must be 0.0 - 1000.0.")
 
-                        if float(dat_temp) < 1.0 or float(dat_temp) > 99.0:
-                            return jsonify(errors = [{"title": "Annealing Temp.  must be 1.0 - 99.0."}]), 400
+                        if dat_temp is None or not (1.0 <= dat_temp <= 99.0):
+                            return inputError("Annealing Temp. must be 1.0 - 99.0.")
 
                         with open(seqfile, "w") as seqout:
                             seqout.write(dat_use_seq)
 
-                        # Do not trust user input for command line
-                        dat_mv = str(float(dat_mv) / 1000.0)
-                        dat_dv = str(float(dat_dv) / 1000.0)
-                        dat_temp = str(float(dat_temp))
+                        # Only checked numbers go to the command line
+                        dat_mv = str(dat_mv / 1000.0)
+                        dat_dv = str(dat_dv / 1000.0)
+                        dat_temp = str(dat_temp)
 
                         try:  # hybrid-ss-min seq.txt -n DNA -N 0.05 -M 0.0015 -t 60.0 -T 60.0 -o seq.txt
                             p3_args = ['hybrid-ss-min', seqfile, '-n', 'DNA', '-N', dat_mv, 
