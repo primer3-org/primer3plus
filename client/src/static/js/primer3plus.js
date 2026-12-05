@@ -140,27 +140,43 @@ function loadSetFileFromServer() {
     });
 }
 
+// Checks the input against the limits of the server (checkP3Input() in
+// server.py). Shows an error message and returns false if the run must not start.
+function checkPrimer3Input() {
+  var seq = getHtmlTagValue("SEQUENCE_TEMPLATE");
+  if (seq.length > 100000) {
+    add_message("err","Sequence too long (" + seq.length.toLocaleString("en-US") + " bp > 100,000 bp).");
+    return false;
+  }
+  if (seq.length > 10000) {
+    var incl = getHtmlTagValue("SEQUENCE_INCLUDED_REGION");
+    if (incl == "") {
+      add_message("err","Sequences > 10,000 bp need an Included Region.");
+      return false;
+    }
+    var incl_list = incl.split(',');
+    if (incl_list.length != 2) {
+      add_message("err","Included Region must be start,length.");
+      return false;
+    }
+    var incl_len = parseInt(incl_list[1]);
+    if (incl_len > 10000) {
+      add_message("err","Included Region too long (" + incl_len.toLocaleString("en-US") + " bp > 10,000 bp).");
+      return false;
+    }
+  }
+  var numReturn = parseInt(getHtmlTagValue("PRIMER_NUM_RETURN"));
+  if (numReturn > 100) {
+    add_message("err","Number To Return too high (" + numReturn + " > 100).");
+    return false;
+  }
+  return true;
+}
+
 function runPrimer3() {
   cleanRegions();
-  var seq = getHtmlTagValue("SEQUENCE_TEMPLATE");
-  if (seq.length > 10000) {
-    if (seq.length < 100000) {
-      var incl = getHtmlTagValue("SEQUENCE_INCLUDED_REGION");
-      if (incl == "") {
-        add_message("err","Primer3Plus requires a sequence length or an INCLUDED_REGION of < 10000 bp.");
-        return;
-      }
-      var incl_list = incl.split(',');
-      if (incl_list.length != 2) {
-        add_message("err","Primer3Plus requires a sequence length or an INCLUDED_REGION of < 10000 bp.");
-        return;
-      }
-      var incl_len = incl_list[1];
-      if (incl_len > 10000) {
-        add_message("err","Primer3Plus requires a sequence length or an INCLUDED_REGION of < 10000 bp.");
-        return;
-      }
-    }
+  if (!checkPrimer3Input()) {
+    return;
   }
   var saltCorr = getHtmlTagValue("PRIMER_SALT_CORRECTIONS");
   if (saltCorr == 2) {
@@ -200,6 +216,18 @@ function runPrimer3() {
               var pair = fileLines[i].split('=');
               results[pair[0]]=fileLines[i].split(/=(.+)/)[1];
             }
+          }
+          // Without P3P_UUID the server did not run Primer3: it did not accept
+          // the input and only sends messages for the message area
+          if (!results.hasOwnProperty("P3P_UUID")) {
+            if (results.hasOwnProperty("P3P_ERROR")) {
+              var errLines = results["P3P_ERROR"].split(';');
+              for (var i = 0; i < errLines.length; i++) {
+                add_message("err", errLines[i]);
+              }
+            }
+            document.getElementById('P3P_P3_RUNNING').style.display="none";
+            return;
           }
           selectedPrimerPair = 0;
           calcP3PResultAdditions();

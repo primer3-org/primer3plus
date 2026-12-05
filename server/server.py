@@ -24,6 +24,7 @@ import uuid
 import re
 import subprocess
 import threading
+import resource
 import argparse
 import json
 import datetime
@@ -44,16 +45,45 @@ app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024   #maximum of 8MB
 
 app.config['BASEURL'] = os.environ.get('URL_INDEX', 'http://localhost:1234/index.html')
 
-KILLTIME = 60 # time in seconds till Primer3 is killed!
+KILLTIME = 60 # time in seconds till Primer3 is killed! Keep gunicorn's timeout (gunicorn.conf.py) above it.
 LOGP3RUNS = True  # log the primer3 runs
 LOGIPANONYM = True  # anonymize the ip address in log files
 
-regEq = re.compile(r"PRIMER_THERMODYNAMIC_PARAMETERS_PATH=[^\n]*\n")
+# Limits for one Primer3 run (runprimer3). The browser checks the same
+# limits in checkPrimer3Input() in primer3plus.js.
+MAX_TEMPLATE_LENGTH = 100000  # longest SEQUENCE_TEMPLATE in bp
+MAX_NUM_RETURN = 100          # most primer pairs a run may return (PRIMER_NUM_RETURN)
+P3_MEMORY_LIMIT_MB = 250      # address space of primer3_core; 100,000 bp need about 200 MB
 
-P3LIBPFIX = "PRIMER_MISPRIMING_LIBRARY=" +  os.path.join(P3PWS, "mispriming_lib/")
-regLibP = re.compile(r"PRIMER_MISPRIMING_LIBRARY=")
-P3LIBINFIX = "PRIMER_INTERNAL_MISHYB_LIBRARY=" +  os.path.join(P3PWS, "mispriming_lib/")
-regLibIN = re.compile(r"PRIMER_INTERNAL_MISHYB_LIBRARY=")
+# Exit codes of primer3_core (p3_exit_codes.h in Primer3). Primer3 2.6.1
+# ended with -2 and -4 instead, which arrive here as 254 and 252.
+P3_EXIT_OUT_OF_MEMORY = (2, 254)
+P3_EXIT_EMPTY_INPUT = (3,)
+P3_EXIT_INPUT_ERROR = (4, 252)
+
+# Tags that make Primer3 read or write files at paths taken from the request.
+# runprimer3 deletes these lines before the input reaches Primer3.
+P3_FORBIDDEN_TAGS = {"P3_FILE_FLAG", "PRIMER_THERMODYNAMIC_PARAMETERS_PATH",
+                     "PRIMER_MASK_KMERLIST_PATH", "PRIMER_MASK_KMERLIST_PREFIX",
+                     "PRIMER_MASK_TEMPLATE"}
+
+# Mispriming libraries: only the files the server offers in its dropdowns
+# (list "misspriming_lib_files" in default_settings.json) may reach Primer3.
+P3_LIB_DIR = os.path.join(P3PWS, "mispriming_lib")
+P3_LIB_TAGS = ("PRIMER_MISPRIMING_LIBRARY", "PRIMER_INTERNAL_MISHYB_LIBRARY")
+
+def loadAllowedLibraries():
+    """Return the set of library file names listed in default_settings.json"""
+    settingsPath = os.path.join(P3PWS, "settings_files", "default_settings.json")
+    with open(settingsPath, "r") as settingsFile:
+        settings = json.load(settingsFile)
+    allowed = set()
+    for libEntry in settings["misspriming_lib_files"]:
+        # Each entry looks like {"name": "HUMAN", "file": "humrep_and_simple.txt"}
+        allowed.add(libEntry["file"])
+    return allowed
+
+P3_ALLOWED_LIBS = loadAllowedLibraries()
 
 regLPrim = re.compile(r"PRIMER_LEFT_NUM_RETURNED=([^\n]*)\n")
 regIPrim = re.compile(r"PRIMER_INTERNAL_NUM_RETURNED=([^\n]*)\n")
@@ -98,6 +128,94 @@ uuid_re = re.compile(r'(^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 
 def is_valid_uuid(s):
    return uuid_re.match(s) is not None
+
+
+def removeForbiddenTags(text):
+    """Delete every line whose tag is in P3_FORBIDDEN_TAGS"""
+    keep = []
+    for line in text.split("\n"):
+        if line.split("=", 1)[0] in P3_FORBIDDEN_TAGS:
+            continue
+        keep.append(line)
+    return "\n".join(keep)
+
+
+def rewriteLibraries(text):
+    """Replace library names with their path in P3_LIB_DIR.
+       Returns (new text, None) or (None, error message)."""
+    res = []
+    for line in text.split("\n"):
+        tag, sep, val = line.partition("=")
+        if sep and tag in P3_LIB_TAGS:
+            val = val.strip()
+            if val == "" or val.upper() == "NONE":
+                line = tag + "="    # empty value: Primer3 uses no library
+            elif val in P3_ALLOWED_LIBS:
+                line = tag + "=" + os.path.join(P3_LIB_DIR, val)
+            else:
+                shownName = re.sub(r"[^A-Za-z0-9_.\-]", "", val)[:60]
+                return None, "Unknown mispriming library: " + shownName
+        res.append(line)
+    return "\n".join(res), None
+
+
+def checkP3Input(text):
+    """Check the Primer3 input against the limits of this server.
+       Returns an error message, or None if the input may go to Primer3."""
+    recordEnded = False
+    for line in text.split("\n"):
+        if recordEnded:
+            if line.strip() != "":
+                return "Only one record per run allowed."
+            continue
+        if line == "=":
+            recordEnded = True
+            continue
+        tag, sep, val = line.partition("=")
+        if tag == "SEQUENCE_TEMPLATE":
+            seqLength = len(val.strip())
+            if seqLength > MAX_TEMPLATE_LENGTH:
+                return ("Sequence too long (" + "{:,}".format(seqLength) + " bp > " +
+                        "{:,}".format(MAX_TEMPLATE_LENGTH) + " bp).")
+        if tag == "PRIMER_NUM_RETURN":
+            try:
+                numReturn = int(val.strip())
+            except ValueError:
+                continue  # Primer3 reports the illegal value itself
+            if numReturn > MAX_NUM_RETURN:
+                return ("Number To Return too high (" + str(numReturn) + " > " +
+                        str(MAX_NUM_RETURN) + ").")
+    return None
+
+
+def limitP3Memory():
+    """Runs in the child process just before primer3_core starts"""
+    limit = P3_MEMORY_LIMIT_MB * 1024 * 1024
+    resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+
+
+def p3ExitMessage(returncode, errorFile):
+    """Message about how primer3_core ended, "" if there is nothing to add"""
+    if returncode == 0:
+        return ""
+    if returncode in P3_EXIT_INPUT_ERROR:
+        # Primer3 also wrote the problem as PRIMER_ERROR into its output
+        return ""
+    if returncode in P3_EXIT_OUT_OF_MEMORY:
+        return "Primer3 needed more than " + str(P3_MEMORY_LIMIT_MB) + " MB of memory."
+    if returncode in P3_EXIT_EMPTY_INPUT:
+        return "Primer3 received no input."
+    if returncode < 0:
+        message = "Primer3 stopped unexpectedly (signal " + str(-returncode) + ")"
+    else:
+        message = "Primer3 stopped unexpectedly (exit code " + str(returncode) + ")"
+    details = ""
+    if os.path.exists(errorFile):
+        with open(errorFile, "r") as errHandle:
+            details = errHandle.read().strip().replace("\n", "; ")
+    if details != "":
+        message += ": " + details
+    return message
 
 
 def p3_watchdog(proc, stat):
@@ -213,9 +331,15 @@ def runp3():
             indata = indata.replace('\r\n', '\n')
             indata = indata.replace('\r', '\n')
             infile = os.path.join(sf, "p3p_" + uuidstr + "_input.txt")
-            modin = regEq.sub("", indata)
-            modin = regLibP.sub(P3LIBPFIX, modin)
-            modin = regLibIN.sub(P3LIBINFIX, modin)
+            modin = removeForbiddenTags(indata)
+            # Input the server does not accept: Primer3 does not run, the page
+            # shows the message in its message area (P3P_ERROR, no P3P_UUID)
+            modin, liberr = rewriteLibraries(modin)
+            if liberr:
+                return jsonify({"outfile": "P3P_ERROR=" + liberr + "\n"}), 200
+            inputerr = checkP3Input(modin)
+            if inputerr:
+                return jsonify({"outfile": "P3P_ERROR=" + inputerr + "\n"}), 200
             with open(infile, "w") as infileHandle:
                 infileHandle.write(modin)
 
@@ -232,13 +356,16 @@ def runp3():
                       #  print('\nCall: ' + " ".join(p3_args) + "\n")
                       #  print('\nInput: ' + infile + "\n")
                         stat = {'timeout':False}
-                        proc = subprocess.Popen(p3_args, stdout=log, stderr=err)
+                        proc = subprocess.Popen(p3_args, stdout=log, stderr=err, cwd=sf,
+                                                preexec_fn=limitP3Memory)
                         timer = threading.Timer(KILLTIME, p3_watchdog, (proc, stat))
                         timer.start()
                         proc.wait()
                         timer.cancel()
                         if stat['timeout'] and not proc.returncode == 100:
                             p3p_err_str += "Error: Primer3 was teminated due to long runtime of more than " + str(KILLTIME)  + " seconds!"
+                        if not stat['timeout']:
+                            p3p_err_str += p3ExitMessage(proc.returncode, p3efile)
                     except OSError as e:
                         if e.errno == errno.ENOENT:
                             return jsonify(errors = [{"title": "Binary ./primer3core not found!"}]), 400
