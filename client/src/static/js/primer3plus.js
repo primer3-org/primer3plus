@@ -22,6 +22,22 @@ const INDEX_LINK_URL = process.env.INDEX_LINK_URL
 
 var primer3plus_version = "3.4.0";
 
+// Genome browsers the "Return to UCSC Genome Browser" button may open:
+// the official UCSC servers, see https://genome.ucsc.edu/mirror.html
+// Keep in sync with GB_ALLOWED_HOSTS in server/server.py.
+const GB_ALLOWED_HOSTS = ["genome.ucsc.edu", "genome-euro.ucsc.edu", "genome-asia.ucsc.edu"];
+
+// SEQUENCE_ tags that belong to the bases of one template: positions on it
+// and the quality values of its bases. A sequence loaded from a FASTA,
+// GenBank, EMBL or text file sets them back to their defaults.
+const SEQUENCE_POSITION_TAGS = [
+  "SEQUENCE_EXCLUDED_REGION", "SEQUENCE_TARGET", "SEQUENCE_INCLUDED_REGION",
+  "SEQUENCE_OVERLAP_JUNCTION_LIST", "SEQUENCE_INTERNAL_EXCLUDED_REGION",
+  "SEQUENCE_INTERNAL_OVERLAP_JUNCTION_LIST", "SEQUENCE_PRIMER_PAIR_OK_REGION_LIST",
+  "SEQUENCE_FORCE_LEFT_START", "SEQUENCE_FORCE_LEFT_END",
+  "SEQUENCE_FORCE_RIGHT_START", "SEQUENCE_FORCE_RIGHT_END",
+  "SEQUENCE_START_CODON_POSITION", "SEQUENCE_QUALITY"];
+
 // The default Settings loaded from the server
 var defSet;
 // "TAG":["default setting","data type"]
@@ -55,8 +71,6 @@ var p3p_errors = [];
 var p3p_warnings = [];
 var p3p_messages = [];
 
-window.gb_exons = "";
-
 var selectedPrimerPair = 0;
 
 var ignore_tags = ["PRIMER_EXPLAIN_FLAG","PRIMER_THERMODYNAMIC_PARAMETERS_PATH",
@@ -76,10 +90,9 @@ document.addEventListener("DOMContentLoaded", function() {
           server_setting_files = res.data["server_setting_files"];
           misspriming_lib_files = res.data["misspriming_lib_files"];
           setHTMLParameters(defSet);
-          window.gb_exons = "";
           initElements();
           checkForUUID();
-          showGenomeBrowserButtons();
+          showGenomeBrowserState();
       }
     })
     .catch(function (error) {
@@ -120,9 +133,8 @@ function loadSetFileFromServer() {
           // sequence included, starts from the defaults as with "Default"
           setHTMLParameters(defSet);
           loadP3File("set", res.data);
-          window.gb_exons = "";
           document.getElementById('P3P_DEBUG_TXT_INPUT').value = res.data;
-          showGenomeBrowserButtons();
+          showGenomeBrowserState();
       }
     })
     .catch(function (error) {
@@ -391,10 +403,25 @@ function runAmplicon3() {
     });
 }
 
+// The UUID of a result or upload link ("index.html?UUID=…"). Links may get
+// more parameters appended, for example "&fbclid=…" by social media.
+// Returns "" if the address holds no UUID or not a valid one.
+function readUuidFromAddress() {
+  var uuid = new URLSearchParams(window.location.search).get("UUID");
+  if ((uuid === null) || (uuid.trim() == "")) {
+    return "";
+  }
+  uuid = uuid.trim();
+  if (!(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(uuid))) {
+    add_message("err", "The link holds no valid UUID.");
+    return "";
+  }
+  return uuid;
+}
+
 function checkForUUID() {  
-  var path = window.location.search; // .pathname;
-  if (path.match(/UUID=.+/)) { 
-    var uuid = path.split("UUID=")[1];
+  var uuid = readUuidFromAddress();
+  if (uuid != "") {
     const formData = new FormData();
     formData.append('P3P_UUID', uuid);
     axios
@@ -405,28 +432,34 @@ function checkForUUID() {
               loadP3File("silent",res.data.upfile);
               var sequence = getHtmlTagValue('SEQUENCE_TEMPLATE');
               var exonEle = document.getElementById('P3P_GB_EXONS');
-              if (pageElement !== null) {
-                window.gb_exons = pocGenomeBrowserCleanORF(exonEle.value);
-                setHtmlTagValue('P3P_GB_EXONS', window.gb_exons);
-                setHtmlTagValue('PRIMER_FIRST_BASE_INDEX', '0');
-              } else {
-                window.gb_exons = "";
-              }
-              var orientation = getHtmlTagValue('P3P_GB_ORIENTATION');
-              var orientEle = document.getElementById('OUT_GB_ORIENTATION');
-              if (orientEle !== null) {
-                if (orientation == "+") {
-                  orientEle.innerHTML = "ORF is in forward";
+              // Only an upload from the UCSC Genome Browser has a position
+              var fromGB = (exonEle !== null) && (getHtmlTagValue('P3P_GB_POSITION') != "");
+              if (fromGB) {
+                // P3P_GB_EXONS keeps the cleaned list in every mode, so that
+                // a complete file restores it
+                var exons = pocGenomeBrowserCleanORF(exonEle.value);
+                setHtmlTagValue('P3P_GB_EXONS', exons);
+                // The field defaults to "+": empty means the upload gave no strand
+                if (!(/^P3P_GB_ORIENTATION=/m.test(res.data.upfile))) {
+                  setHtmlTagValue('P3P_GB_ORIENTATION', "");
+                }
+                // The genomic sequence: the buttons build the templates from
+                // it, and checkRegionsfromSeq() compares a changed template
+                // with it
+                var rawEle = document.getElementById('P3P_GB_RAW_SEQUENCE');
+                if (rawEle !== null) {
+                  rawEle.value = sequence;
+                }
+                if (exons != "") {
+                  pocGenomeBrowserORF("overlap");
                 } else {
-                  orientEle.innerHTML = "ORF is in reverse";
+                  // Without exons the template is the genomic sequence:
+                  // count positions as the genome browser does
+                  setHtmlTagValue('PRIMER_FIRST_BASE_INDEX', "" + genomeBrowserFirstBase());
                 }
-              }
-              if (exonEle.value != "") {
-                var pageElement = document.getElementById('P3P_GB_RAW_SEQUENCE');
-                if (pageElement !== null) {
-                  pageElement.value = sequence;
-                }
-                pocGenomeBrowserORF("overlap");
+              } else if (exonEle !== null) {
+                // Exons without a genome position are of no use
+                setHtmlTagValue('P3P_GB_EXONS', "");
               }
               document.getElementById('P3P_DEBUG_TXT_INPUT').value = res.data.upfile;
             }
@@ -448,7 +481,7 @@ function checkForUUID() {
               calcP3PResultAdditions();
               processResData();
             }
-            showGenomeBrowserButtons();
+            showGenomeBrowserState();
           }
       })
       .catch(function (error) {
@@ -470,16 +503,75 @@ function checkForUUID() {
   }
 }
 
+// Shows the info line and the buttons of a genome browser session, or hides
+// them if the form holds no session. The state lives in the P3P_GB_* fields.
+function showGenomeBrowserState() {
+  showGenomeBrowserInfo();
+  showGenomeBrowserButtons();
+}
+
+// Ends a genome browser session when another sequence replaces the one from
+// the genome browser: empties the P3P_GB_* fields and sets the first base
+// index back to 1. Outside a session it changes nothing, so that a first
+// base index the user chose stays.
+function endGenomeBrowserSession() {
+  if (!hasGenomeBrowserSession()) {
+    return;
+  }
+  var gbTags = ["P3P_GB_RETURN_PATH", "P3P_GB_DB", "P3P_GB_POSITION", "P3P_GB_EXONS",
+                "P3P_GB_RAW_SEQUENCE", "P3P_GB_ORIENTATION", "P3P_GB_FILE"];
+  for (var i = 0; i < gbTags.length; i++) {
+    setHtmlTagValue(gbTags[i], "");
+  }
+  setHtmlTagValue('PRIMER_FIRST_BASE_INDEX', "1");
+  showGenomeBrowserState();
+}
+
+// True if the form holds a genome browser session
+function hasGenomeBrowserSession() {
+  var position = getHtmlTagValue('P3P_GB_POSITION');
+  var raw = getHtmlTagValue('P3P_GB_RAW_SEQUENCE');
+  if ((position === null) || (raw === null)) {
+    return false;
+  }
+  return (position != "") || (raw != "");
+}
+
+// True if seq, a template without markers, is one the genome browser
+// buttons load: the genomic sequence or the spliced ORF, in upper or lower
+// case. A session without the genomic sequence, from an older complete
+// file, only knows the length of the region.
+function isGenomeBrowserSequence(seq) {
+  var raw = getHtmlTagValue('P3P_GB_RAW_SEQUENCE');
+  var upperSeq = seq.toUpperCase();
+  if (raw == "") {
+    var region = readGbPosition();
+    if (region === null) {
+      return false;
+    }
+    return seq.length == (region.end - region.start);
+  }
+  if (upperSeq == raw.toUpperCase()) {
+    return true;
+  }
+  var exons = getHtmlTagValue('P3P_GB_EXONS');
+  if (exons == "") {
+    return false;
+  }
+  var orf = splicedOrf(raw, exons);
+  return upperSeq == orf.sequence.toUpperCase();
+}
+
 function showGenomeBrowserButtons() {
   var exons = getHtmlTagValue('P3P_GB_EXONS');
   var el = document.getElementById('P3P_GENOME_BUTTONS');
   if (el == null) {
     return;
   }
-  if ((exons == "") || (exons == "-999")) {
-    if (window.gb_exons != "") {
-      exons = window.gb_exons;
-    }
+  // The buttons build the template from the sequence of a genome browser
+  // upload (checkForUUID()); without it they would empty the sequence box
+  if (getHtmlTagValue('P3P_GB_RAW_SEQUENCE') == "") {
+    exons = "";
   }
   if (exons != "") {
     var dButton = document.getElementById('P3P_ACTION_GB_LOAD_SINGLE_EXON');
@@ -497,10 +589,12 @@ function showGenomeBrowserButtons() {
       for (i = 0; i < exonList.length; i++) {
         var opt = document.createElement('option');
         opt.value = exonList[i];
-        if (orientation == "+") {
-          opt.innerHTML = "Exon " + (i + 1) + ": " + exonList[i] + " ";
+        // exonList may come from a loaded file: write it as text, not as HTML.
+        // On the minus strand the exons count from the right.
+        if (orientation == "-") {
+          opt.textContent = "Exon " + (exonList.length - i) + ": " + exonList[i] + " ";
         } else {
-          opt.innerHTML = "Exon " + (exonList.length - i) + ": " + exonList[i] + " ";
+          opt.textContent = "Exon " + (i + 1) + ": " + exonList[i] + " ";
         }
         dButton.appendChild(opt);
       }
@@ -555,48 +649,109 @@ function pocGenomeBrowserCleanORF(exons) {
   return retExons;
 }
 
+// Reads P3P_GB_POSITION, the region of a genome browser upload given like
+// a BED file, with a 0-based start: "chr17:78214052-78225835".
+// Returns {chrom, start, end}, or null if the text is not such a position.
+function readGbPosition() {
+  var position = getHtmlTagValue('P3P_GB_POSITION');
+  var match = position.match(/^\s*([\w.\-]+):(\d[\d,]*)-(\d[\d,]*)\s*$/);
+  if (match === null) {
+    return null;
+  }
+  return {chrom: match[1],
+          start: parseInt(match[2].replace(/,/g, "")),
+          end: parseInt(match[3].replace(/,/g, ""))};
+}
+
+// Shows where a genome browser upload comes from, for example
+// "UCSC hg38 · chr3:120,392,093-120,451,192 · gene on minus strand",
+// with the start counted from 1 as UCSC shows it. Hidden outside a genome
+// browser session. The values come from the upload link: they are written
+// as text, never as HTML.
+function showGenomeBrowserInfo() {
+  var infoEle = document.getElementById('OUT_GB_INFO');
+  if (infoEle === null) {
+    return;
+  }
+  if (getHtmlTagValue('P3P_GB_POSITION') == "") {
+    infoEle.textContent = "";
+    infoEle.style.display = "none";
+    return;
+  }
+  var info = "UCSC";
+  var db = getHtmlTagValue('P3P_GB_DB');
+  if (db != "") {
+    info += " " + db;
+  }
+  var region = readGbPosition();
+  if (region !== null) {
+    info += " \u00b7 " + region.chrom + ":" + (region.start + 1).toLocaleString("en-US") +
+            "-" + region.end.toLocaleString("en-US");
+  } else {
+    info += " \u00b7 " + getHtmlTagValue('P3P_GB_POSITION');
+  }
+  var orientation = getHtmlTagValue('P3P_GB_ORIENTATION');
+  if (orientation == "+") {
+    info += " \u00b7 gene on plus strand";
+  }
+  if (orientation == "-") {
+    info += " \u00b7 gene on minus strand";
+  }
+  infoEle.textContent = info;
+  infoEle.style.display = "block";
+}
+
+// Position of the first base of the genomic sequence on the chromosome, as
+// the UCSC Genome Browser shows it (first base = 1). Used as
+// PRIMER_FIRST_BASE_INDEX, so that all positions on the page are
+// chromosome positions. Returns 1 if the position cannot be read.
+function genomeBrowserFirstBase() {
+  var region = readGbPosition();
+  if (region === null) {
+    return 1;
+  }
+  var firstBase = region.start + 1;
+  // Largest PRIMER_FIRST_BASE_INDEX Primer3 accepts
+  if (firstBase > 1073741823) {
+    return 1;
+  }
+  return firstBase;
+}
+
+// Loads the spliced ORF, the exons joined, as template. Positions count
+// from 1. Each exon junction becomes an overlap position (sel "overlap") or
+// a target of the two bases around it (sel "target"). Primer3 places a
+// junction to the right of the position it is given.
 function pocGenomeBrowserORF(sel) {
   var sequence = getHtmlTagValue('P3P_GB_RAW_SEQUENCE');
   var exons = getHtmlTagValue('P3P_GB_EXONS');
-  var orientation = getHtmlTagValue('P3P_GB_ORIENTATION');
   var eleSeq = document.getElementById('SEQUENCE_TEMPLATE');
   if (sequence == "") {
     return;
   }
-  if ((exons == "") || (exons == "-999")) {
-    if (window.gb_exons != "") {
-      exons = window.gb_exons;
-      var eleExon = document.getElementById('P3P_GB_EXONS');
-      if (eleExon !== null) {
-        eleExon.value = exons;
-      }
-    }
-  }
   if (exons != "") {
-    var exonList = exons.split(',');
-    var exonSeq = "";
-    var exonBound = [];
-    for (var i = 0; i < exonList.length; i++) {
-      if (exonList[i] == "") {
-        continue;
-      }
-      var curExon = exonList[i].split('-');
-      if (curExon.length != 2) {
-        continue;
-      }
-      exonSeq += sequence.substring(parseInt(curExon[0]), parseInt(curExon[0]) + parseInt(curExon[1]));
-      exonBound.push(exonSeq.length);
-    }
+    var orf = splicedOrf(sequence, exons);
+    var exonSeq = orf.sequence;
+    var exonBound = orf.bounds;
 
     if (eleSeq !== null) {
       eleSeq.value = exonSeq;
     }
+    var firstBase = 1;
+    setHtmlTagValue('PRIMER_FIRST_BASE_INDEX', "" + firstBase);
 
+    // exonBound[i] bases lie before the junction: the last of them has the
+    // position exonBound[i] - 1 + firstBase
     var overString = "";
     var tarString = "";
     for (var i = 0; i < exonBound.length - 1; i++) {
-      overString += exonBound[i] + " ";
-      tarString += (exonBound[i] - 1) + ",2 ";
+      var lastBase = exonBound[i] - 1 + firstBase;
+      if (i > 0) {
+        overString += " ";
+        tarString += " ";
+      }
+      overString += lastBase;
+      tarString += lastBase + ",2";
     }
 
     if (sel == "overlap") {
@@ -625,6 +780,29 @@ function pocGenomeBrowserORF(sel) {
   }
 }
 
+// Joins the exons of the genomic sequence. exons is the list of P3P_GB_EXONS,
+// "start-length" with 0-based starts. Returns the spliced sequence and, in
+// bounds, its length after each exon.
+function splicedOrf(sequence, exons) {
+  var exonList = exons.split(',');
+  var exonSeq = "";
+  var exonBound = [];
+  for (var i = 0; i < exonList.length; i++) {
+    if (exonList[i] == "") {
+      continue;
+    }
+    var curExon = exonList[i].split('-');
+    if (curExon.length != 2) {
+      continue;
+    }
+    var start = parseInt(curExon[0]);
+    var length = parseInt(curExon[1]);
+    exonSeq += sequence.substring(start, start + length);
+    exonBound.push(exonSeq.length);
+  }
+  return {sequence: exonSeq, bounds: exonBound};
+}
+
 function loadOrfOverlaps() {
   pocGenomeBrowserORF("overlap");
 }
@@ -633,17 +811,18 @@ function loadOrfTargets() {
   pocGenomeBrowserORF("target");
 }
 
+// Loads the genomic sequence with the exons in upper case as template.
+// Positions are chromosome positions (see genomeBrowserFirstBase()).
+// The server tells genome and ORF apart by the length of the template.
 function loadOrfGenome() {
   var sequence = getHtmlTagValue('P3P_GB_RAW_SEQUENCE');
   var eleSeq = document.getElementById('SEQUENCE_TEMPLATE');
-  var eleExon = document.getElementById('P3P_GB_EXONS');
-  eleExon.value = "-999";
-  var exons = window.gb_exons;
+  var exons = getHtmlTagValue('P3P_GB_EXONS');
 
-  if ((exons != "") || (exons != "-999")) {
+  var exonSeq = "";
+  var lastPos = 0;
+  if (exons != "") {
     var exonList = exons.split(',');
-    var exonSeq = "";
-    var lastPos = 0;
     for (var i = 0; i < exonList.length; i++) {
       if (exonList[i] == "") {
         continue;
@@ -652,18 +831,17 @@ function loadOrfGenome() {
       if (parseInt(curExon[0]) > lastPos) {
         exonSeq += sequence.substring(lastPos, parseInt(curExon[0])).toLowerCase();
       }
-
       exonSeq += sequence.substring(parseInt(curExon[0]), parseInt(curExon[0]) + parseInt(curExon[1])).toUpperCase();
       lastPos = parseInt(curExon[0]) + parseInt(curExon[1]);
-      }
     }
-    if (sequence.length - 1 > lastPos) {
-      exonSeq += sequence.substring(lastPos, sequence.length).toLowerCase();
-    }
-    sequence = exonSeq;
-  if (eleSeq !== null) {
-    eleSeq.value = sequence;
   }
+  if (sequence.length > lastPos) {
+    exonSeq += sequence.substring(lastPos, sequence.length).toLowerCase();
+  }
+  if (eleSeq !== null) {
+    eleSeq.value = exonSeq;
+  }
+  setHtmlTagValue('PRIMER_FIRST_BASE_INDEX', "" + genomeBrowserFirstBase());
   var eleExcl = document.getElementById('SEQUENCE_EXCLUDED_REGION');
   if (eleExcl !== null) {
     eleExcl.value = "";
@@ -702,24 +880,27 @@ function loadOrfSingleExon() {
     if (len > seq_len) {
       return;
     }
+    // pos is a 0-based offset into the genomic sequence, loadOrfGenome()
+    // set the matching first base index
+    var firstBase = genomeBrowserFirstBase();
     var eleTar = document.getElementById('SEQUENCE_TARGET');
     if (eleTar !== null) {
-      eleTar.value = value.replace(/-/g, ",");
+      eleTar.value = (pos + firstBase) + "," + len;
     }
     if (seq_len > 9000) {
       var rest = parseInt((9000 - len) / 2);
       var start = pos - rest;
-      if (start < 1) {
+      if (start < 0) {
         start = 0;
       }
       var end = pos + len + rest;
-      if (end > seq_len - 1) {
-        end = seq_len - 1;
+      if (end > seq_len) {
+        end = seq_len;
       }
 
       var eleIncl = document.getElementById('SEQUENCE_INCLUDED_REGION');
       if (eleIncl !== null) {
-        eleIncl.value = start + "," + (end - start);
+        eleIncl.value = (start + firstBase) + "," + (end - start);
       }
     }
   }
@@ -828,6 +1009,11 @@ function processPrefoldData(){
     for (var i = 0; i < p3WarnLines.length; i++) {
       add_message("warn", p3WarnLines[i]);
     }
+  }
+  // Without P3P_UUID the server did not accept the input and did not run
+  // UNAFold: the messages are all there is
+  if (!results.hasOwnProperty("P3P_UUID")) {
+    return;
   }
 
   var returnHTML = '<div class="p3p_fit_to_table">'
@@ -1090,11 +1276,8 @@ function createPrimer3ManagerBar() {
   ret += '  <tr>\n';
   ret += '    <td><input id="P3P_ALL_PRIMERS_SELECTED" type="checkbox"> &nbsp; Select all Primers</td>\n';
   ret += '    <td style="text-align: right;">\n';
-  if (results.hasOwnProperty("P3P_GB_FILE") && (results["P3P_GB_FILE"] != "")){
-    ret += '      <input value="Return to UCSC Genome Browser" onclick="goToGenomeBrowser(\'';
-    ret += getHtmlTagValue('P3P_GB_RETURN_PATH') + '?db=' + getHtmlTagValue('P3P_GB_DB')
-    ret += '&position=' + getHtmlTagValue('P3P_GB_POSITION') + '&hgct_customText='
-    ret += `${API_URL}/getbed/` + results["P3P_GB_FILE"] + '\');"type="button">&nbsp;\n';
+  if (genomeBrowserUrl() != "") {
+    ret += '      <input value="Return to UCSC Genome Browser" onclick="goToGenomeBrowser();" type="button">&nbsp;\n';
   }
   ret += '      <input value="Send Selected Primers to Primer3Manager" onclick="uploadToPrimer3Manager();" type="button">&nbsp;\n';
   ret += '      <input value="Go to Primer3Manager" onclick="goToPrimer3Manager();"type="button">&nbsp;\n';
@@ -1113,7 +1296,7 @@ function uploadToPrimer3Manager(){
     clData = JSON.parse(clData);
   }
   var newData = [];
-  var rawTask = saveGetTag("PRIMER_TASK");
+  var rawTask = resultOrFormTag("PRIMER_TASK");
   var task = " - ";
   if (rawTask == "generic") {
     task += "Generic Primers";
@@ -1206,10 +1389,44 @@ function goToPrimer3Manager(){
   win.focus();
 }
 
+// Address that shows the primers of the last run as a track in the UCSC
+// Genome Browser the sequence came from. Returns "" if the run has no
+// track or the return address is not on a host in GB_ALLOWED_HOSTS.
+function genomeBrowserUrl() {
+  if (!(results.hasOwnProperty("P3P_GB_FILE")) || (results["P3P_GB_FILE"] == "")) {
+    return "";
+  }
+  var url;
+  try {
+    url = new URL(getHtmlTagValue('P3P_GB_RETURN_PATH'));
+  } catch (e) {
+    return "";
+  }
+  if ((url.protocol != "https:") && (url.protocol != "http:")) {
+    return "";
+  }
+  if ((url.username != "") || (url.password != "") || (url.port != "")) {
+    return "";
+  }
+  if (!(GB_ALLOWED_HOSTS.includes(url.hostname))) {
+    return "";
+  }
+  url.searchParams.set("db", getHtmlTagValue('P3P_GB_DB'));
+  var region = readGbPosition();
+  if (region !== null) {
+    // The browser's position box counts from 1, P3P_GB_POSITION from 0
+    url.searchParams.set("position", region.chrom + ":" + (region.start + 1) + "-" + region.end);
+  }
+  url.searchParams.set("hgct_customText", `${API_URL}/getbed/` + results["P3P_GB_FILE"]);
+  return url.href;
+}
+
 window.goToGenomeBrowser = goToGenomeBrowser;
-function goToGenomeBrowser(linkAddr){
-  var win = window.open(linkAddr, 'GenomeBrowser');
-  win.focus();
+function goToGenomeBrowser(){
+  var link = genomeBrowserUrl();
+  if (link != "") {
+    window.open(link, 'GenomeBrowser', 'noopener');
+  }
 }
 
 
@@ -1724,14 +1941,14 @@ function createHTMLsequence(res, primerNr) {
   }
   if (res.hasOwnProperty("SEQUENCE_EXCLUDED_REGION") &&
       (res["SEQUENCE_EXCLUDED_REGION"] != "")) {
-    targets = res["SEQUENCE_EXCLUDED_REGION"].split(' ');
+    targets = res["SEQUENCE_EXCLUDED_REGION"].trim().split(/\s+/);
     for(var i = 0 ; i < targets.length ; i++) {
       format = addRegion(format,targets[i],firstBase,"E");
     }
   }
   if (res.hasOwnProperty("SEQUENCE_TARGET") &&
       (res["SEQUENCE_TARGET"] != "")) {
-    targets = res["SEQUENCE_TARGET"].split(' ');
+    targets = res["SEQUENCE_TARGET"].trim().split(/\s+/);
     for(var i = 0 ; i < targets.length ; i++) {
       format = addRegion(format,targets[i],firstBase,"T");
     }
@@ -1772,9 +1989,10 @@ function createHTMLsequence(res, primerNr) {
   }  
   if (res.hasOwnProperty("SEQUENCE_OVERLAP_JUNCTION_LIST") &&
       (res["SEQUENCE_OVERLAP_JUNCTION_LIST"] != "")) {
-    targets = res["SEQUENCE_OVERLAP_JUNCTION_LIST"].split(' ');
+    targets = res["SEQUENCE_OVERLAP_JUNCTION_LIST"].trim().split(/\s+/);
     for(var i = 0 ; i < targets.length ; i++) {
-      format = addRegion(format,"" + (parseInt(targets[i]) - 1) + ",2",firstBase,"-");
+      // Primer3 places the junction to the right of the given base
+      format = addRegion(format,"" + parseInt(targets[i]) + ",2",firstBase,"-");
     }
   }
 
@@ -1840,14 +2058,26 @@ function createHTMLsequence(res, primerNr) {
 
 function addRegion(formatString, region, firstBase, letter) {
   var reg = region.split(',');
-  var regionStart  = parseInt(reg[0].replace(/\s/g, "")) - firstBase;
-  var regionLength = parseInt(reg[1].replace(/\s/g, ""));
-  if (regionStart < 0) {
-    regionLength = regionLength - regionStart;
-    regionStart = 0;
+  if (reg.length < 2) {
+    return formatString;
+  }
+  var regionStart  = parseInt(reg[0].replace(/\s/g, ""), 10) - firstBase;
+  var regionLength = parseInt(reg[1].replace(/\s/g, ""), 10);
+  if (isNaN(regionStart) || isNaN(regionLength)) {
+    return formatString;
   }
   if (letter == "R") {
+    // A right primer is given by its 3' end, its rightmost base
     regionStart = regionStart - regionLength + 1;  
+  }
+  // A region that starts before the first base: mark only the part that
+  // lies on the sequence
+  if (regionStart < 0) {
+    regionLength = regionLength + regionStart;
+    regionStart = 0;
+  }
+  if (regionLength <= 0) {
+    return formatString;
   }
   var regionEnd = regionStart + regionLength;
   if (regionEnd > formatString.length) { // check for -1 !! todo
@@ -2004,14 +2234,29 @@ function createPrimerStatisticsPart(res,type,name) {
   return retHTML;
 }
 
+// Value of a tag in the run shown in results. Primer3 returns every input
+// tag it got, so results holds the values of the run even when the form has
+// changed or was never filled (result link). Tags that did not reach
+// Primer3 come from the form.
+function resultOrFormTag(tag) {
+  if (results.hasOwnProperty(tag)) {
+    // "TAG=" with an empty value is stored as undefined
+    if (results[tag] === undefined) {
+      return "";
+    }
+    return results[tag];
+  }
+  return saveGetTag(tag);
+}
+
 function calcP3PResultAdditions(){
   // Name the primers
   var acLeft  = saveGetTag("P3P_PRIMER_NAME_ACRONYM_LEFT");
   var acRight = saveGetTag("P3P_PRIMER_NAME_ACRONYM_RIGHT");
   var acOligo = saveGetTag("P3P_PRIMER_NAME_ACRONYM_INTERNAL");
   var acSpace = saveGetTag("P3P_PRIMER_NAME_ACRONYM_SPACER");
-  var seqName = saveGetTag("SEQUENCE_ID");
-  var task    = saveGetTag("PRIMER_TASK");
+  var seqName = resultOrFormTag("SEQUENCE_ID");
+  var task    = resultOrFormTag("PRIMER_TASK");
   if (seqName.length > 2 ) {
     seqName = seqName.replace(/ /, "_");
   } else {
@@ -2019,7 +2264,7 @@ function calcP3PResultAdditions(){
   }
   if (results.hasOwnProperty("PRIMER_PAIR_NUM_RETURNED") && (parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) > 0 )) {
     var seq = results["SEQUENCE_TEMPLATE"];
-    var fistBase = parseInt(saveGetTag("PRIMER_FIRST_BASE_INDEX"));  
+    var fistBase = parseInt(resultOrFormTag("PRIMER_FIRST_BASE_INDEX"));
     for (var pairCount = 0 ; pairCount < parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) ; pairCount++) {
       // Add the amplicons
       var left  = results["PRIMER_LEFT_" + pairCount].split(',');
@@ -2364,6 +2609,8 @@ function setHtmlTagValue(tag, value) {
     return true;
   }
   if (tag == "SEQUENCE_TEMPLATE") {
+    // Show the bases as Primer3 gets them (see convertIupacBases())
+    value = convertIupacBases(value);
     if (value == "") {
       emptySeq = true;
     } else {
@@ -2460,6 +2707,7 @@ function initSelectionFeature() {
   var seq = document.getElementById('SEQUENCE_TEMPLATE');
   if (seq !== null) {
     seq.addEventListener('change',checkRegionsfromSeq);
+    seq.addEventListener('input', noteEmptySeq);
     seq.addEventListener('keyup', function (event) {
       if (event.key == "-") {
         event.preventDefault();
@@ -2469,7 +2717,8 @@ function initSelectionFeature() {
         if (getHtmlTagValue("PRIMER_FIRST_BASE_INDEX")) {
           firstBase = parseInt(getHtmlTagValue("PRIMER_FIRST_BASE_INDEX"));
         }
-        var pos = start.length + firstBase;
+        // Primer3 expects the base left of the junction
+        var pos = start.length - 1 + firstBase;
         var addField = document.getElementById("SEQUENCE_OVERLAP_JUNCTION_LIST");
         if (addField !== null) {
           var con = addField.value;
@@ -2485,17 +2734,68 @@ function initSelectionFeature() {
   }
 }
 
+// Runs when the user changed the sequence box
 function checkRegionsfromSeq() {
-  if (getHtmlTagValue("SEQUENCE_TEMPLATE") != null) {
-    seq = getHtmlTagValue("SEQUENCE_TEMPLATE");
-    if (seq == "") {
-      emptySeq = true;
-    } else {
-      if (emptySeq == true) {
-        readRegionsfromSeq()
-      }
-      emptySeq = false;
+  var box = document.getElementById("SEQUENCE_TEMPLATE");
+  if (box === null) {
+    return;
+  }
+  // Show the bases as Primer3 gets them (see convertIupacBases())
+  var converted = convertIupacBases(box.value);
+  if (converted != box.value) {
+    noteChangedBases(box.value);
+    box.value = converted;
+  }
+  var seq = cleanSeq(box.value);
+  if (seq == "") {
+    emptySeq = true;
+    return;
+  }
+  // A sequence in the emptied box brings its own markers
+  var readMarkers = emptySeq;
+  emptySeq = false;
+  // Another sequence than the one from the genome browser ends the session.
+  // Positions then count from 1: those of the old sequence are of no use,
+  // the markers of the new one are read again.
+  if (hasGenomeBrowserSession() && !isGenomeBrowserSequence(seq)) {
+    endGenomeBrowserSession();
+    resetSequencePositions();
+    add_message("mess", "The sequence is no longer the one from the UCSC Genome Browser: " +
+                        "positions count from 1 again.");
+    readMarkers = true;
+  }
+  if (readMarkers) {
+    readRegionsfromSeq();
+  }
+}
+
+// Sets the SEQUENCE_ tags that belong to the bases of the old template back
+// to their defaults (see SEQUENCE_POSITION_TAGS)
+function resetSequencePositions() {
+  for (var i = 0; i < SEQUENCE_POSITION_TAGS.length; i++) {
+    var tag = SEQUENCE_POSITION_TAGS[i];
+    if (defSet.hasOwnProperty(tag)) {
+      setHtmlTagValue(tag, defSet[tag][0]);
     }
+  }
+}
+
+// Tells the user that convertIupacBases() changed bases in text, the
+// sequence as the user gave it
+function noteChangedBases(text) {
+  if (/[BDHKMRSVWYbdhkmrsvwy]/.test(text)) {
+    add_message("warn", "Primer3Plus changed the ambiguous bases (IUPAC codes) in the sequence to N.");
+  }
+  if (/[Uu]/.test(text)) {
+    add_message("warn", "Primer3Plus changed U in the sequence to T.");
+  }
+}
+
+// Notes an emptied sequence box right away: the "change" event only comes
+// when the box loses the focus, often after the next sequence was pasted
+function noteEmptySeq() {
+  if (getHtmlTagValue("SEQUENCE_TEMPLATE") == "") {
+    emptySeq = true;
   }
 }
 
@@ -2517,7 +2817,7 @@ function readRegionsfromSeq() {
   var inc_sec = 0;
   for (var i = 0 ; i < seq.length ; i++) {
     var letter = seq.charAt(i);
-    if (letter.match(/[ACGTNacgtn]/)) {
+    if (isSeqBase(letter)) {
       seqPos++;
       exc_sec++;
       tar_sec++;
@@ -2551,7 +2851,9 @@ function readRegionsfromSeq() {
       inc += inc_sec + " ";
     }
     if (letter == '-') {
-      ovl += seqPos + " ";
+      // seqPos is the position of the next base, Primer3 expects the base
+      // left of the junction
+      ovl += (seqPos - 1) + " ";
     }
   }
   if (exc_open == 1) {
@@ -2584,39 +2886,26 @@ function readRegionsfromSeq() {
 }
 
 function cleanRegions() {
-  var excBox = document.getElementById("SEQUENCE_EXCLUDED_REGION");
-  var val = "";
-  if (excBox) {
-    val = excBox.value;
-    val = val.replace(/[^0-9, ]/g, "");
-    val = val.replace(/\s+/g, " ");
-    val = val.replace(/\s+$/g, "");
-    excBox.value = val;
+  cleanRegionField("SEQUENCE_EXCLUDED_REGION", /[^0-9, ]/g);
+  cleanRegionField("SEQUENCE_TARGET", /[^0-9, ]/g);
+  cleanRegionField("SEQUENCE_INCLUDED_REGION", /[^0-9, ]/g);
+  cleanRegionField("SEQUENCE_OVERLAP_JUNCTION_LIST", /[^0-9 ]/g);
+}
+
+// Removes the characters notAllowed from a region field and leaves single
+// spaces between the values, none at the ends
+function cleanRegionField(tag, notAllowed) {
+  var box = document.getElementById(tag);
+  if (!box) {
+    return;
   }
-  var tarBox = document.getElementById("SEQUENCE_TARGET");
-  if (tarBox) {
-    val = tarBox.value;
-    val = val.replace(/[^0-9, ]/g, "");
-    val = val.replace(/\s+/g, " ");
-    val = val.replace(/\s+$/g, "");
-    tarBox.value = val;
-  }
-  var incBox = document.getElementById("SEQUENCE_INCLUDED_REGION");
-  if (incBox) {
-    val = incBox.value;
-    val = val.replace(/[^0-9, ]/g, "");
-    val = val.replace(/\s+/g, " ");
-    val = val.replace(/\s+$/g, "");
-    incBox.value = val;
-  }
-  var ovlBox = document.getElementById("SEQUENCE_OVERLAP_JUNCTION_LIST");
-  if (ovlBox) {
-    val = ovlBox.value;
-    val = val.replace(/[^0-9 ]/g, "");
-    val = val.replace(/\s+/g, " ");
-    val = val.replace(/\s+$/g, "");
-    ovlBox.value = val;
-  }
+  var val = box.value;
+  // Tabs and line breaks separate values as spaces do
+  val = val.replace(/\s+/g, " ");
+  val = val.replace(notAllowed, "");
+  val = val.replace(/ +/g, " ");
+  val = val.trim();
+  box.value = val;
 }
 
 function setSelectionRegion(tag) {
@@ -2643,7 +2932,25 @@ function setSelectionRegion(tag) {
   createSeqWithDeco(start.length + firstBase + center.length);
 }
 
+// Primer3Plus passes on the bases ACGTN. The IUPAC codes for ambiguous bases
+// become N and U (RNA) becomes T, so the sequence keeps its length and all
+// positions stay. Other characters such as markers or digits stay as they are.
+function convertIupacBases(seq) {
+  seq = seq.replace(/[BDHKMRSVWY]/g, "N");
+  seq = seq.replace(/[bdhkmrsvwy]/g, "n");
+  seq = seq.replace(/U/g, "T");
+  seq = seq.replace(/u/g, "t");
+  return seq;
+}
+
+// True if the character counts as a base of the sequence (see
+// convertIupacBases())
+function isSeqBase(letter) {
+  return /^[ACGTNUBDHKMRSVWYacgtnubdhkmrsvwy]$/.test(letter);
+}
+
 function cleanSeq(seq) {
+  seq = convertIupacBases(seq);
   return seq.replace(/[^ACGTNacgtn]/g, "");
 }
 
@@ -2684,8 +2991,8 @@ function createSeqWithDeco(pointer) {
 
 function addSelDeco(seq, firstBase, tag, start, end) {
   var addField = document.getElementById(tag);
-  if ((addField !== null) && (addField.value.length > 0)) {
-    var posList = addField.value.split(" ");
+  if ((addField !== null) && (addField.value.trim().length > 0)) {
+    var posList = addField.value.trim().split(/\s+/);
     for (var i = 0 ; i < posList.length ; i++) {
       var lin = posList[i].split(",");
       seq = addSelDecoToSeq(seq, firstBase, parseInt(lin[0]), start);
@@ -2697,30 +3004,36 @@ function addSelDeco(seq, firstBase, tag, start, end) {
 
 function addOverlapDeco(seq, firstBase) {
   var addField = document.getElementById("SEQUENCE_OVERLAP_JUNCTION_LIST");
-  if ((addField !== null) && (addField.value.length > 0)) {
-    var posList = addField.value.split(" ");
+  if ((addField !== null) && (addField.value.trim().length > 0)) {
+    var posList = addField.value.trim().split(/\s+/);
     for (var i = 0 ; i < posList.length ; i++) {
-      seq = addSelDecoToSeq(seq, firstBase, parseInt(posList[i]), "-");
+      // The junction lies right of the given base, before the next one
+      seq = addSelDecoToSeq(seq, firstBase, parseInt(posList[i]) + 1, "-");
     }
   }
   return seq;
 }
 
+// Puts the marker deco once, right before the base with the position pos,
+// behind markers that are already there. A pos one after the last base puts
+// it at the end.
 function addSelDecoToSeq(seq, firstBase, pos, deco) {
   var trueCount = 0;
   var ret = "";
-  if (firstBase == pos) {
-    ret += deco;
-  }
+  var done = false;
   for (var i = 0 ; i < seq.length ; i++) {
     var letter = seq.charAt(i);
-    ret += letter;	  
-    if (letter.match(/[ACGTNacgtn]/)) {
+    if (isSeqBase(letter)) {
+      if ((done == false) && ((trueCount + firstBase) == pos)) {
+        ret += deco;
+        done = true;
+      }
       trueCount++;
     }
-    if ((trueCount + firstBase) == pos) {
-      ret += deco;
-    }
+    ret += letter;
+  }
+  if ((done == false) && ((trueCount + firstBase) == pos)) {
+    ret += deco;
   }
   return ret;
 }
@@ -2847,11 +3160,16 @@ function loadSeqFile(txt) {
   }
   // cleanup input
   id = id.replace(/^\s+/g, "");
+  // Another sequence replaces the one from the genome browser
+  endGenomeBrowserSession();
+  // Regions and other positions of the old sequence do not fit the new one
+  resetSequencePositions();
   setHtmlTagValue("SEQUENCE_ID",id);
   seq = seq.replace(/\d+/g, "");
   seq = seq.replace(/\W+/g, "");
   setHtmlTagValue("SEQUENCE_TEMPLATE", seq);
   add_message("mess",message);
+  noteChangedBases(seq);
 }
 function initLoadSetFile() {
   var pButton = document.getElementById('P3P_SELECT_SETTINGS_FILE');
@@ -2895,6 +3213,17 @@ function runLoadAllFile(f) {
   }
 }
 
+// Splits a Boulder-IO line "TAG=VALUE" at the first "=" and returns
+// [tag, value]. A line holds only one "=": further ones in the value become
+// "_", as createSaveFileString() and the server's /upload write them.
+function splitBoulderLine(line) {
+  var pos = line.indexOf('=');
+  var tag = line.substring(0, pos);
+  var value = line.substring(pos + 1);
+  value = value.replace(/=/g, "_");
+  return [tag, value];
+}
+
 function loadP3File(limit,txt) {
   currSet = {};	
   txt = txt.replace(/\r\n/g, "\n");
@@ -2923,11 +3252,22 @@ function loadP3File(limit,txt) {
   } else {
     sel = limit;
   }
+  if ((sel == "all") && (limit == "file") && (txt.match(/P3_FILE_TYPE=all/) != null)) {
+    // A complete Primer3Plus file restores the state it was saved in:
+    // start from the defaults, so that nothing of the current state stays
+    setHTMLParameters(defSet);
+    currSet = {};
+  } else if ((sel == "seq") || ((sel == "all") && (limit == "file"))) {
+    if (txt.match(/^SEQUENCE_TEMPLATE=/m) != null) {
+      // Another sequence replaces the one from the genome browser
+      endGenomeBrowserSession();
+    }
+  }
   var fileId = "";
 
   for (var i = 0; i < fileLines.length; i++) {
     if ((fileLines[i].match(/=/) != null) && (fileLines[i] != "") && (fileLines[i] != "=")) {
-      var pair = fileLines[i].split('=');
+      var pair = splitBoulderLine(fileLines[i]);
       if ((sel != "res") && (pair.length > 1) && (defSet.hasOwnProperty(pair[0]))){
         currSet[pair[0]] = pair[1];
         if (pair[0].startsWith('P3_FILE_ID')) {
@@ -2938,7 +3278,9 @@ function loadP3File(limit,txt) {
             setHtmlTagValue(pair[0], pair[1]);
           }
         } else if (sel == "set") {
-          if (pair[0].startsWith("PRIMER_") || pair[0].startsWith("P3P_")) {
+          // Older settings files may hold P3P_GB_* of another sequence: skip them
+          if (pair[0].startsWith("PRIMER_") ||
+              (pair[0].startsWith("P3P_") && !(pair[0].startsWith("P3P_GB_")))) {
             setHtmlTagValue(pair[0], pair[1]);
           }
         } else {
@@ -2962,11 +3304,15 @@ function loadP3File(limit,txt) {
   if (limit != "silent") {
     add_message("mess",message);
   }
+  // Older files hold "-999" for "genomic sequence loaded" instead of the exon list
+  if (getHtmlTagValue('P3P_GB_EXONS') == "-999") {
+    setHtmlTagValue('P3P_GB_EXONS', "");
+  }
   if (sel == "res") {
     processResData();
   } else {
     showTaskSelection();
-    showGenomeBrowserButtons();
+    showGenomeBrowserState();
   }
 }
 function initLoadCompareFunct() {
@@ -3044,7 +3390,7 @@ function loadCompareFile(target,txt) {
     } else if (fileLines[i] == "=") {
       ret["="] = "Single equal to run Primer3 present"
     } else if (fileLines[i].match(/=/) != null) {
-      var pair = fileLines[i].split('=');
+      var pair = splitBoulderLine(fileLines[i]);
       ret[pair[0]] = pair[1];
     }
   }
@@ -3245,9 +3591,11 @@ function createSaveFileString(sel) {
         }
         var val = getHtmlTagValue(tag);
         if (val !== null) {
+          // The genome browser state (P3P_GB_*) belongs to the sequence
+          // from the genome browser: only "all" files keep it
           if (((sel == "seq") && tag.startsWith("SEQUENCE_")) ||
               ((sel == "set") && tag.startsWith("PRIMER_")) ||
-              ((sel == "set") && tag.startsWith("P3P_")) ||
+              ((sel == "set") && tag.startsWith("P3P_") && !(tag.startsWith("P3P_GB_"))) ||
               ((sel == "all")) ||
               ((sel == "primer3") && !(tag.startsWith("P3P_")))) {
                 data[tag] = val;
@@ -3427,7 +3775,10 @@ function createSaveFileString(sel) {
   }
   usedTags.sort();
   for (var i = 0; i < usedTags.length; i++) {
-    ret += usedTags[i] + "=" + data[usedTags[i]] + "\n"; 
+    // One "=" per line: an "=" in the value becomes "_" (see splitBoulderLine())
+    var value = "" + data[usedTags[i]];
+    value = value.replace(/=/g, "_");
+    ret += usedTags[i] + "=" + value + "\n"; 
   }
 
   // Add the lonley "=" for Primer3
@@ -3743,8 +4094,8 @@ function initResetDefautl() {
 }
 function buttonResetDefault() {
   del_all_messages();	
-  window.gb_exons = "";
   setHTMLParameters(defSet);
+  showGenomeBrowserState();
   document.getElementById('P3P_DEBUG_TXT_INPUT').value = "";
   document.getElementById('P3P_DEBUG_TXT_OUTPUT').value = "";
   var serv = document.getElementById('P3P_SERVER_SETTINGS_FILE');

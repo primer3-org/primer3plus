@@ -28,6 +28,7 @@ import resource
 import argparse
 import json
 import datetime
+from urllib.parse import urlsplit
 from subprocess import call, Popen, PIPE
 from flask import Flask, send_file, flash, send_from_directory, request, redirect, url_for, jsonify
 from flask_cors import CORS
@@ -74,6 +75,21 @@ P3_FORBIDDEN_TAGS = {"P3_FILE_FLAG", "PRIMER_THERMODYNAMIC_PARAMETERS_PATH",
 # (list "misspriming_lib_files" in default_settings.json) may reach Primer3.
 P3_LIB_DIR = os.path.join(P3PWS, "mispriming_lib")
 P3_LIB_TAGS = ("PRIMER_MISPRIMING_LIBRARY", "PRIMER_INTERNAL_MISHYB_LIBRARY")
+
+# Genome browsers that may send sequences to /upload and receive the BED
+# track of a run: the official UCSC servers, see https://genome.ucsc.edu/mirror.html
+# A P3P_GB_RETURN_PATH on any other host is dropped. Keep in sync with
+# GB_ALLOWED_HOSTS in client/src/static/js/primer3plus.js.
+GB_ALLOWED_HOSTS = ("genome.ucsc.edu", "genome-euro.ucsc.edu", "genome-asia.ucsc.edu")
+
+# Primer types in the BED track: tag prefix in the Primer3 output, name, strand, color
+GB_PRIMER_TYPES = (("PRIMER_LEFT", "Left_Primer", "+", "204,204,255"),
+                   ("PRIMER_INTERNAL", "Internal_Primer", "+", "0,0,0"),
+                   ("PRIMER_RIGHT", "Right_Primer", "-", "250,240,75"))
+
+# Prefold folds only SEQUENCE_INCLUDED_REGION, if one is given
+PREFOLD_REGION_ERROR = ("SEQUENCE_INCLUDED_REGION must lie inside the sequence "
+                        "and be at least 20 bp long.")
 
 def loadAllowedLibraries():
     """Return the set of library file names listed in default_settings.json"""
@@ -278,6 +294,186 @@ def a3ExitMessage(returncode, errorFile):
     return "Amplicon3 stopped unexpectedly (exit code " + str(returncode) + ")."
 
 
+def allowedReturnPath(path):
+    """True if path is an http or https address on one of GB_ALLOWED_HOSTS"""
+    # Browsers read a backslash as "/", Python does not: refuse it, so that
+    # both see the same host. Spaces and control characters have no place either.
+    for letter in path:
+        if letter <= ' ' or letter == '\\':
+            return False
+    try:
+        parts = urlsplit(path)
+        port = parts.port
+    except ValueError:
+        return False
+    if parts.scheme not in ("http", "https"):
+        return False
+    if parts.username is not None or port is not None:
+        return False
+    return parts.hostname in GB_ALLOWED_HOSTS
+
+
+def cleanSequence(text):
+    """Keeps the bases of a sequence as the client does (cleanSeq() in
+    primer3plus.js): the IUPAC codes for ambiguous bases become N and U
+    becomes T, so that all positions stay. Other characters are removed."""
+    text = re.sub(r"[BDHKMRSVWY]", "N", text)
+    text = re.sub(r"[bdhkmrsvwy]", "n", text)
+    text = text.replace("U", "T")
+    text = text.replace("u", "t")
+    return re.sub(r"[^ACGTNacgtn]", "", text)
+
+
+def cleanBoulderText(text):
+    """Text usable as one Boulder-IO tag or value: replaces "=" and line breaks with "_"."""
+    return re.sub(r'[=\r\n]', '_', text)
+
+
+def readBoulderIO(text):
+    """Boulder-IO text as a dict, split at the first "=" of each line"""
+    tags = {}
+    for line in text.split('\n'):
+        parts = line.split('=', 1)
+        if len(parts) == 2 and parts[0] != "":
+            tags[parts[0]] = parts[1]
+    return tags
+
+
+def parseGbPosition(text):
+    """Reads P3P_GB_POSITION, for example "chr17:78214052-78225835".
+    UCSC gives the start 0-based like a BED file. Returns (chrom, start, end),
+    or None if the text is not such a position."""
+    match = re.fullmatch(r'([\w.\-]+):(\d[\d,]*)-(\d[\d,]*)', text.strip())
+    if match is None:
+        return None
+    start = int(match.group(2).replace(',', ''))
+    end = int(match.group(3).replace(',', ''))
+    if end <= start:
+        return None
+    return (match.group(1), start, end)
+
+
+def parseGbExons(text, regionLength):
+    """Reads P3P_GB_EXONS: "start-length" pairs, 0-based offsets into the
+    genomic sequence, in genome order, for example "200-175,627-110,".
+    Returns a list of (start, length), or None if an entry cannot be read,
+    overlaps the one before or lies outside the region."""
+    exons = []
+    lastEnd = 0
+    for item in text.split(','):
+        item = item.strip()
+        if item == "":
+            continue
+        match = re.fullmatch(r'(\d+)-(\d+)', item)
+        if match is None:
+            return None
+        start = int(match.group(1))
+        length = int(match.group(2))
+        if length == 0 or start < lastEnd or start + length > regionLength:
+            return None
+        exons.append((start, length))
+        lastEnd = start + length
+    return exons
+
+
+def templateToGenomeBlocks(first, last, exons):
+    """Maps the template bases first to last (0-based, both included) onto
+    the genomic sequence. Without exons the template is the genomic
+    sequence. With exons it is the spliced ORF, the exons joined in order.
+    Returns one block (start, end) per exon the bases lie in, end exclusive."""
+    if len(exons) == 0:
+        return [(first, last + 1)]
+    blocks = []
+    orfStart = 0
+    for exonStart, exonLength in exons:
+        orfEnd = orfStart + exonLength
+        partStart = max(first, orfStart)
+        partEnd = min(last + 1, orfEnd)
+        if partStart < partEnd:
+            blocks.append((exonStart + partStart - orfStart, exonStart + partEnd - orfStart))
+        orfStart = orfEnd
+    return blocks
+
+
+def bedLine(chrom, regionStart, blocks, name, strand, color):
+    """One BED12 line. blocks are (start, end) offsets into the region."""
+    chromStart = regionStart + blocks[0][0]
+    chromEnd = regionStart + blocks[-1][1]
+    sizes = ""
+    starts = ""
+    for blockStart, blockEnd in blocks:
+        sizes += str(blockEnd - blockStart) + ","
+        starts += str(regionStart + blockStart - chromStart) + ","
+    fields = [chrom, str(chromStart), str(chromEnd), name, "0", strand,
+              str(chromStart), str(chromEnd), color, str(len(blocks)), sizes, starts]
+    return "\t".join(fields) + "\n"
+
+
+def createBedText(form, outData):
+    """BED track with the primers of a run for the UCSC Genome Browser.
+    form holds the P3P_GB_* tags the page sends, outData the Primer3 output
+    as a dict. Returns "" if the run does not come from a genome browser
+    upload or its positions cannot be mapped back to the genome."""
+    if not allowedReturnPath(form.get('P3P_GB_RETURN_PATH', '')):
+        return ""
+    region = parseGbPosition(form.get('P3P_GB_POSITION', ''))
+    if region is None:
+        return ""
+    chrom, regionStart, regionEnd = region
+    regionLength = regionEnd - regionStart
+    # The length tells what the template is: the genomic sequence is as long
+    # as the region, the spliced ORF as long as the exons together. Anything
+    # else is a sequence the user changed, which no longer matches the genome.
+    # (Older pages send the exon list "-999" with the genomic sequence.)
+    template = outData.get('SEQUENCE_TEMPLATE', '')
+    templateLength = len(template)
+    if templateLength == regionLength:
+        exons = []
+    else:
+        exons = parseGbExons(form.get('P3P_GB_EXONS', ''), regionLength)
+        if exons is None or len(exons) == 0:
+            return ""
+        orfLength = 0
+        for exonStart, exonLength in exons:
+            orfLength += exonLength
+        if templateLength != orfLength:
+            return ""
+    # Primer3 counts positions from PRIMER_FIRST_BASE_INDEX, its default is 0
+    try:
+        firstBase = int(outData.get('PRIMER_FIRST_BASE_INDEX', '0'))
+    except ValueError:
+        return ""
+
+    position = chrom + ':' + str(regionStart + 1) + '-' + str(regionEnd)
+    bedtxt = 'browser position ' + position + '\n'
+    bedtxt += 'track name="Primer3Plus" description="Primers by Primer3Plus in region '
+    bedtxt += position + '" visibility="pack" itemRgb="On"\n'
+    bedtxt += bedLine(chrom, regionStart, [(0, regionLength)], "input_range", "+", "100,100,100")
+    for tagPrefix, name, strand, color in GB_PRIMER_TYPES:
+        try:
+            count = int(outData.get(tagPrefix + '_NUM_RETURNED', '0'))
+        except ValueError:
+            continue
+        for num in range(count):
+            match = re.fullmatch(r'(-?\d+),(\d+)', outData.get(tagPrefix + '_' + str(num), ''))
+            if match is None:
+                continue
+            pos = int(match.group(1)) - firstBase
+            length = int(match.group(2))
+            if tagPrefix == "PRIMER_RIGHT":
+                # The position of a right primer is its 5' end, the last base it covers
+                first = pos - length + 1
+                last = pos
+            else:
+                first = pos
+                last = pos + length - 1
+            if length == 0 or first < 0 or last >= templateLength:
+                continue
+            blocks = templateToGenomeBlocks(first, last, exons)
+            bedtxt += bedLine(chrom, regionStart, blocks, name + '_' + str(num + 1), strand, color)
+    return bedtxt
+
+
 def p3_watchdog(proc, stat):
     """Kill process on timeout and note in stat"""
     stat['timeout'] = True
@@ -370,7 +566,9 @@ def getbed(uuidstr):
                 if os.path.isfile(os.path.join(sf, fname)):
                     logData("GenomeBrowser", "LoadBED", "1", "---")
                     return send_file(os.path.join(sf, fname), mimetype="text/plain", download_name=uuidstr)
-    return "File does not exist!"
+    # The genome browser fetches this address: answer with an error status,
+    # otherwise it reads the text as a track
+    return "Primer3Plus track not found. Tracks are kept for a few days only.\n", 404, {"Content-Type": "text/plain"}
 
 
 @app.route('/api/v1/runprimer3', methods=['POST'])
@@ -446,149 +644,13 @@ def runp3():
                         data += "P3P_ERROR=" + p3p_err_str + "\n"
 
                     # Create BED file for UCSC Genome Browser
-                    if 'P3P_GB_RETURN_PATH' in request.form.keys():
-                        if 'P3P_GB_DB' in request.form.keys():
-                            if 'P3P_GB_POSITION' in request.form.keys():
-                                gb_path = str(request.form['P3P_GB_RETURN_PATH'])
-                                gb_db = str(request.form['P3P_GB_DB'])
-                                gb_pos = str(request.form['P3P_GB_POSITION'])
-                                gb_exons = str(request.form['P3P_GB_EXONS'])
-                                real_seq = str(request.form['SEQUENCE_TEMPLATE'])
-                                genome_add_one = False
-                                if gb_exons == "-999":
-                                    gb_exons = ""
-                                    genome_add_one = True
-                                gb_orf_seq_len = 0
-                                gb_exon_list = []
-                                gb_genome_list = []
-                                allOutLines = data.split('\n')
-                                allOutData = {}
-                                for line in allOutLines:
-                                    lineSpl = line.split('=')
-                                    if len(lineSpl) == 2:
-                                        allOutData[lineSpl[0]] = lineSpl[1]
-                                bedfile = os.path.join(sf, "p3p_" + uuidstr + ".bed")
-                                bedtxt = 'browser position ' + gb_pos + '\n'
-                                bedtxt += 'track name="Primer3Plus" description="Primers by Primer3Plus in region '
-                                bedtxt += gb_pos + '" visibility="pack" itemRgb="On"\n'
-                                gb_chrom = gb_pos.split(':')
-                                if len(gb_chrom) == 2:
-                                    gb_st_end = gb_chrom[1].split('-')
-                                    gb_start_pos = int(gb_st_end[0])
-                                    bedtxt += gb_chrom[0] + '\t' + gb_st_end[0] + '\t' + gb_st_end[1] + '\t'
-                                    bedtxt += 'input_range\t0\t+\t' + gb_st_end[0] + '\t' + gb_st_end[1]
-                                    bedtxt += '\t100,100,100\n'
-                                    if gb_exons != "":
-                                        exonList = gb_exons.split(',')
-                                        for i in range(0, len(exonList)):
-                                            if exonList[i] == "":
-                                                continue
-                                            curExon = exonList[i].split('-')
-                                            if len(curExon) != 2:
-                                                continue
-                                            gb_orf_seq_len += int(curExon[1])
-                                            gb_exon_list.append(gb_orf_seq_len)
-                                            gb_genome_list.append(int(curExon[0]) + int(curExon[1]) - gb_orf_seq_len)
-                                    if 'PRIMER_LEFT_NUM_RETURNED' in allOutData:
-                                        left_prim = int(allOutData['PRIMER_LEFT_NUM_RETURNED'])
-                                        for p_num in range(0, left_prim):
-                                            geneArr = str(allOutData['PRIMER_LEFT_' + str(p_num)]).split(',')
-                                            rawPos = int(geneArr[0]) - 1
-                                            rawLen = int(geneArr[1])
-                                            realStart = rawPos
-                                            realEnd = rawPos + rawLen
-                                            if len(geneArr) == 2:
-                                                if gb_exons != "" and len(real_seq) == gb_orf_seq_len:
-                                                    i = 0
-                                                    orfOffset = 0
-                                                    while i + 1 < len(gb_genome_list) and gb_exon_list[i] < realStart:
-                                                        orfOffset = gb_genome_list[i + 1]
-                                                        i += 1
-                                                    realStart += orfOffset + 1
-                                                    i = 0
-                                                    orfOffset = 0
-                                                    while i + 1 < len(gb_genome_list) and gb_exon_list[i] < realEnd:
-                                                        orfOffset = gb_genome_list[i + 1]
-                                                        i += 1
-                                                    realEnd += orfOffset + 1
-                                                if genome_add_one:
-                                                    realStart += 1
-                                                    realEnd += 1
-                                                bedtxt += gb_chrom[0] + '\t'
-                                                bedtxt += str(gb_start_pos + realStart) + '\t'
-                                                bedtxt += str(gb_start_pos + realEnd)
-                                                bedtxt += '\tLeft_Primer_' + str(p_num + 1) + '\t0\t+\t';
-                                                bedtxt += str(gb_start_pos + realStart) + '\t'
-                                                bedtxt += str(gb_start_pos + realEnd)
-                                                bedtxt += '\t204,204,255\n';
-                                    if 'PRIMER_INTERNAL_NUM_RETURNED' in allOutData:
-                                        int_prim = int(allOutData['PRIMER_INTERNAL_NUM_RETURNED'])
-                                        for p_num in range(0, int_prim):
-                                            geneArr = str(allOutData['PRIMER_INTERNAL_' + str(p_num)]).split(',')
-                                            rawPos = int(geneArr[0]) - 1
-                                            rawLen = int(geneArr[1])
-                                            realStart = rawPos
-                                            realEnd = rawPos + rawLen
-                                            if len(geneArr) == 2:
-                                                if gb_exons != "" and len(real_seq) == gb_orf_seq_len:
-                                                    i = 0
-                                                    orfOffset = 0
-                                                    while i + 1 < len(gb_genome_list) and gb_exon_list[i] < realStart:
-                                                        orfOffset = gb_genome_list[i + 1]
-                                                        i += 1
-                                                    realStart += orfOffset + 1
-                                                    i = 0
-                                                    orfOffset = 0
-                                                    while i + 1 < len(gb_genome_list) and gb_exon_list[i] < realEnd:
-                                                        orfOffset = gb_genome_list[i + 1]
-                                                        i += 1
-                                                    realEnd += orfOffset + 1
-                                                if genome_add_one:
-                                                    realStart += 1
-                                                    realEnd += 1
-                                                bedtxt += gb_chrom[0] + '\t'
-                                                bedtxt += str(gb_start_pos + realStart) + '\t'
-                                                bedtxt += str(gb_start_pos + realEnd)
-                                                bedtxt += '\tInternal_Primer_' + str(p_num + 1) + '\t0\t+\t';
-                                                bedtxt += str(gb_start_pos + realStart) + '\t'
-                                                bedtxt += str(gb_start_pos + realEnd)
-                                                bedtxt += '\t0,0,0\n';
-                                    if 'PRIMER_RIGHT_NUM_RETURNED' in allOutData:
-                                        right_prim = int(allOutData['PRIMER_RIGHT_NUM_RETURNED'])
-                                        for p_num in range(0, right_prim):
-                                            geneArr = str(allOutData['PRIMER_RIGHT_' + str(p_num)]).split(',')
-                                            rawPos = int(geneArr[0])
-                                            rawLen = int(geneArr[1])
-                                            realStart = rawPos - rawLen
-                                            realEnd = rawPos
-                                            if len(geneArr) == 2:
-                                                if gb_exons != "" and len(real_seq) == gb_orf_seq_len:
-                                                    i = 0
-                                                    orfOffset = 0
-                                                    while i + 1 < len(gb_genome_list) and gb_exon_list[i] < realStart:
-                                                        orfOffset = gb_genome_list[i + 1]
-                                                        i += 1
-                                                    realStart += orfOffset + 1
-                                                    i = 0
-                                                    orfOffset = 0
-                                                    while i + 1 < len(gb_genome_list) and gb_exon_list[i] < realEnd:
-                                                        orfOffset = gb_genome_list[i + 1]
-                                                        i += 1
-                                                    realEnd += orfOffset + 1
-                                                if genome_add_one:
-                                                    realStart += 1
-                                                    realEnd += 1
-                                                bedtxt += gb_chrom[0] + '\t'
-                                                bedtxt += str(gb_start_pos + realStart) + '\t'
-                                                bedtxt += str(gb_start_pos + realEnd)
-                                                bedtxt += '\tRight_Primer_' + str(p_num + 1) + '\t0\t+\t';
-                                                bedtxt += str(gb_start_pos + realStart) + '\t'
-                                                bedtxt += str(gb_start_pos + realEnd)
-                                                bedtxt += '\t250,240,75\n';
-                                    with open(bedfile, "w") as bed:
-                                        bed.write(bedtxt)
-                                        data += "P3P_GB_FILE=" + uuidstr + "\n"
-                                        logData("GenomeBrowser", "WriteBED", "1", "---")
+                    bedtxt = createBedText(request.form, readBoulderIO(data))
+                    if bedtxt != "":
+                        bedfile = os.path.join(sf, "p3p_" + uuidstr + ".bed")
+                        with open(bedfile, "w") as bed:
+                            bed.write(bedtxt)
+                        data += "P3P_GB_FILE=" + uuidstr + "\n"
+                        logData("GenomeBrowser", "WriteBED", "1", "---")
                     if LOGP3RUNS:
                         state = "Primer3_Pick_Fail"
                         prCount = 0
@@ -676,20 +738,27 @@ def runprefold():
                                 dat_incl = re.sub(r"[^0-9,]", "", curr[1])
                                 incl_spl = dat_incl.split(",")
                                 if len(incl_spl) == 2:
-                                    dat_incl_start = int(incl_spl[0])
-                                    dat_incl_len = int(incl_spl[1])
+                                    try:
+                                        dat_incl_start = int(incl_spl[0])
+                                        dat_incl_len = int(incl_spl[1])
+                                    except ValueError:
+                                        return jsonify({"outfile": "P3P_ERROR=" + PREFOLD_REGION_ERROR + "\n"}), 200
                                     dat_incl_found = True
                             if curr[0] == "SEQUENCE_TEMPLATE":
-                                dat_seq = re.sub(r"[^ACGTNacgtn]", "", curr[1])
+                                dat_seq = cleanSequence(curr[1])
                                 dat_use_seq = dat_seq
                                 data += "SEQUENCE_TEMPLATE=" + dat_seq + "\n"
 
                         out.write(data)
 
                         if dat_incl_found:
+                            # Fold only the included region. One that does not
+                            # fit is refused: the page shows the message.
                             dat_incl_start -= dat_start
-                            if dat_incl_start >= 0 and dat_incl_len  >= 20 and len(dat_seq) > dat_incl_start:
-                                dat_use_seq = dat_seq[dat_incl_start: (dat_incl_start + dat_incl_len)]
+                            if (dat_incl_start < 0 or dat_incl_len < 20 or
+                                    dat_incl_start + dat_incl_len > len(dat_seq)):
+                                return jsonify({"outfile": "P3P_ERROR=" + PREFOLD_REGION_ERROR + "\n"}), 200
+                            dat_use_seq = dat_seq[dat_incl_start: (dat_incl_start + dat_incl_len)]
 
                         if len(dat_use_seq) > 2000:
                             return jsonify(errors = [{"title": "Sequence to long. Limit with SEQUENCE_INCLUDED_REGION to < 2000 bp."}]), 400
@@ -779,8 +848,9 @@ def runprefold():
                                 if int(cells[4]) != 0:
                                     inc_last = int(cells[0]) - 1
                         if in_reg == True:
+                            # inc_last is the last paired base itself
                             excl_reg += str(dat_incl_start + dat_start + inc_start)
-                            excl_reg += "," + str(inc_last - inc_start) + " "
+                            excl_reg += "," + str(inc_last - inc_start + 1) + " "
                         state = "found_sec_struct"
                     else:
                         if (p3p_err_str != ""):
@@ -788,7 +858,8 @@ def runprefold():
                         p3p_err_str += "UNAFold did not return data."
                     if not p3p_err_str == "":
                         data += "P3P_ERROR=" + p3p_err_str + "\n"
-                    if 20 < dat_incl_start + dat_incl_len < len(dat_seq ):
+                    # The part behind the included region is excluded as well
+                    if dat_incl_found and dat_incl_start + dat_incl_len < len(dat_seq):
                         excl_reg += str(dat_incl_start + dat_incl_len + dat_start) + ","
                         excl_reg += str(len(dat_seq) - (dat_incl_start + dat_incl_len)) + " "
                     data += "SEQUENCE_EXCLUDED_REGION=" + re.sub(" +$", "", excl_reg) + "\n"
@@ -844,7 +915,7 @@ def runa3():
                         if len(curr) != 2:
                             continue
                         if curr[0] == "SEQUENCE_TEMPLATE":
-                            dat_seq = re.sub(r"[^ACGTNacgtn]", "", curr[1])
+                            dat_seq = cleanSequence(curr[1])
                         if curr[0] == "PRIMER_SALT_MONOVALENT":
                             dat_mv = re.sub(r"[^0-9\.]", "", curr[1])
                         if curr[0] == "PRIMER_SALT_DIVALENT":
@@ -982,23 +1053,18 @@ def uploadData():
 
         # Write Data to File
         upfile = os.path.join(sf, "p3p_" + uuidstr + "_upload.txt")
+        if request.method == 'POST':
+            received = request.form
+        else:
+            received = request.args
         with open(upfile, "w") as dat:
-            if request.method == 'POST':
-                for tag in request.form.keys():
-                    tag = tag.replace('=', '_')
-                    tag = tag.replace('\n', '_')
-                    val = request.form[tag]
-                    val = val.replace('=', '_')
-                    val = val.replace('\n', '_')
-                    dat.write(tag + "=" + val + "\n")
-            if request.method == 'GET':
-                for tag in request.args.keys():
-                    tag = tag.replace('=', '_')
-                    tag = tag.replace('\n', '_')
-                    val = request.args.get(tag)
-                    val = val.replace('=', '_')
-                    val = val.replace('\n', '_')
-                    dat.write(tag + "=" + val + "\n")
+            for key in received.keys():
+                val = received.get(key)
+                # The page opens this address with its "Return to UCSC Genome
+                # Browser" button: keep it only for a known genome browser
+                if key == 'P3P_GB_RETURN_PATH' and not allowedReturnPath(val):
+                    continue
+                dat.write(cleanBoulderText(key) + "=" + cleanBoulderText(val) + "\n")
         # print (upfile)
         logData("Primer3Plus", "Post_Get_Data", '0', uuidstr)
         return redirect(app.config['BASEURL'] + "?UUID=" + uuidstr, code=302)
