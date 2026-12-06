@@ -1135,6 +1135,10 @@ def uploadData():
         with open(upfile, "w") as dat:
             for key in received.keys():
                 val = received.get(key)
+                # Keep only names that can be tags: the page reports any line
+                # it cannot load with its full text
+                if not re.fullmatch(r"[A-Za-z0-9_]+", key):
+                    continue
                 # The page opens this address with its "Return to UCSC Genome
                 # Browser" button: keep it only for a known genome browser
                 if key == 'P3P_GB_RETURN_PATH' and not allowedReturnPath(val):

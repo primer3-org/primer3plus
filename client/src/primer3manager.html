@@ -59,12 +59,11 @@
         </tr>
       </table>
     </div>
-    <script>
-      document.write("<style type=\"text/css\">div#p3p_no_javascript { display: none; }</style>");
-    </script>
-    <div id="p3p_no_javascript">
-      <a>Fatal Error: Primer3Plus requires JavaScript. JavaScript is not enabled, please enable JavaScript and refresh the browser.</a>.
-    </div>
+    <noscript>
+      <div id="p3p_no_javascript">
+        <a>Fatal Error: Primer3Plus requires JavaScript. JavaScript is not enabled, please enable JavaScript and refresh the browser.</a>.
+      </div>
+    </noscript>
  
     <div id="P3P_TOP_MESSAGE_ERROR" style="display: none;">
       <table>
@@ -129,9 +128,9 @@
       <div class="p3p_fit_to_table">
         Load file and add to primer list:&nbsp;&nbsp;
         <input id="P3M_LOAD_FILE" type="file">
-        <input value="Save JSON" onclick="saveFileJson();" type="button">&nbsp;&nbsp;
-        <input value="Save RDML" onclick="saveFileRdml();" type="button">&nbsp;&nbsp;&nbsp;&nbsp;
-        <input value="Export Fasta" onclick="saveFileFasta();" type="button">&nbsp;&nbsp;
+        <input id="P3M_ACTION_SAVE_JSON" value="Save JSON" type="button">&nbsp;&nbsp;
+        <input id="P3M_ACTION_SAVE_RDML" value="Save RDML" type="button">&nbsp;&nbsp;&nbsp;&nbsp;
+        <input id="P3M_ACTION_EXPORT_FASTA" value="Export Fasta" type="button">&nbsp;&nbsp;
         <br />
         <br />
         <iframe name="P3M_LIST" id="P3M_LIST" style="border:#000000 1px solid; background-color: white; width:880px; height:250px;"></iframe>
@@ -147,15 +146,15 @@
         </colgroup>
         <tr>
           <td>
-            <input value="Move Up" onclick="movePairUp();" type="button">&nbsp;&nbsp;
-            <input value="Move Down" onclick="movePairDown();" type="button">&nbsp;&nbsp;
+            <input id="P3M_ACTION_MOVE_UP" value="Move Up" type="button">&nbsp;&nbsp;
+            <input id="P3M_ACTION_MOVE_DOWN" value="Move Down" type="button">&nbsp;&nbsp;
           </td>
           <td>
-            <input value="Check Primer at Primer3Plus" onclick="checkPrimersP3P();" type="button">&nbsp;&nbsp;
-            <input value="BLAST Primer at NCBI" onclick="blastPrimersNcbi();" type="button">&nbsp;&nbsp;
+            <input id="P3M_ACTION_CHECK_PRIMERS" value="Check Primer at Primer3Plus" type="button">&nbsp;&nbsp;
+            <input id="P3M_ACTION_BLAST_PRIMERS" value="BLAST Primer at NCBI" type="button">&nbsp;&nbsp;
           </td>
           <td style="text-align: right">
-            <input value="Delete Primer" onclick="deletePair();" type="button">&nbsp;&nbsp;
+            <input id="P3M_ACTION_DELETE_PAIR" value="Delete Primer" type="button">&nbsp;&nbsp;
           </td>
         </tr>
       </table>
@@ -167,31 +166,31 @@
         </colgroup>
         <tr>
           <td>Add to Order:</td>
-          <td><input id="P3M_SELECT" onclick="changeOrderSelection();" type="checkbox"></td>
+          <td><input id="P3M_SELECT" type="checkbox"></td>
         </tr>
         <tr>
           <td>Name:</td>
-          <td><input id="P3M_NAME" size="85" onchange="changeSelectedPair('P3M_NAME', 'id');" type="text"></td>
+          <td><input id="P3M_NAME" size="85" type="text"></td>
         </tr>
         <tr>
           <td>Description:</td>
-          <td><input id="P3M_DESCRIPTION" size="85" onchange="changeSelectedPair('P3M_DESCRIPTION', 'description');" type="text"></td>
+          <td><input id="P3M_DESCRIPTION" size="85" type="text"></td>
         </tr>
         <tr>
           <td>Left:</td>
-          <td><input id="P3M_LEFT_SEQUENCE" size="85" onchange="changeSelectedPair('P3M_LEFT_SEQUENCE', 'forwardPrimer');" type="text"></td>
+          <td><input id="P3M_LEFT_SEQUENCE" size="85" type="text"></td>
         </tr>
         <tr>
           <td>Internal:</td>
-          <td><input id="P3M_INTERNAL_SEQUENCE" size="85" onchange="changeSelectedPair('P3M_INTERNAL_SEQUENCE', 'probe1');" type="text"></td>
+          <td><input id="P3M_INTERNAL_SEQUENCE" size="85" type="text"></td>
         </tr>
         <tr>
           <td>Right:</td>
-          <td><input id="P3M_RIGHT_SEQUENCE" size="85" onchange="changeSelectedPair('P3M_RIGHT_SEQUENCE', 'reversePrimer');" type="text"></td>
+          <td><input id="P3M_RIGHT_SEQUENCE" size="85" type="text"></td>
         </tr>
         <tr>
           <td>Amplicon Insert: </td>
-          <td><textarea id="P3M_AMPLICON" rows="4" onchange="changeSelectedPair('P3M_AMPLICON', 'amplicon');" cols="85"></textarea></td>
+          <td><textarea id="P3M_AMPLICON" rows="4" cols="85"></textarea></td>
         </tr>
         <tr>
           <td>Full Amplicon: </td>
@@ -222,7 +221,7 @@
             <a id="P3P_RDML_VERSION_HELP">RDML Version:</a>
           </td>
           <td>
-            <select id="P3P_RDML_VERSION" onchange="changeSettings(this);">
+            <select id="P3P_RDML_VERSION">
               <option value="1.0">1.0</option>
               <option value="1.1">1.1</option>
               <option value="1.2">1.2</option>
@@ -231,8 +230,8 @@
           <td>
           </td>
           <td style="text-align: right">
-            <input value="Reset Default" onclick="resetSettings();" type="button">&nbsp;&nbsp;
-            <input value="Delete All Primers" onclick="clearLocalStorage();" style="background-color: red;" type="button">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+            <input id="P3M_ACTION_RESET_SETTINGS" value="Reset Default" type="button">&nbsp;&nbsp;
+            <input id="P3M_ACTION_DELETE_ALL" value="Delete All Primers" style="background-color: red;" type="button">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
           </td>
         </tr>
         <tr>
@@ -240,13 +239,13 @@
             <a id="P3P_PRIMER_NAME_ACRONYM_LEFT_HELP">Left Primer Acronym:</a>
           </td>
           <td>
-            <input size="4" id="P3P_PRIMER_NAME_ACRONYM_LEFT" onchange="changeSettings(this);" type="text">
+            <input size="4" id="P3P_PRIMER_NAME_ACRONYM_LEFT" type="text">
           </td>
           <td>
             <a id="P3P_PRIMER_NAME_ACRONYM_INTERNAL_HELP">Internal Oligo Acronym:</a>
           </td>
           <td>
-            <input size="4" id="P3P_PRIMER_NAME_ACRONYM_INTERNAL" onchange="changeSettings(this);" type="text">
+            <input size="4" id="P3P_PRIMER_NAME_ACRONYM_INTERNAL" type="text">
           </td>
         </tr>
         <tr>
@@ -254,13 +253,13 @@
             <a id="P3P_PRIMER_NAME_ACRONYM_RIGHT_HELP">Right Primer Acronym:</a>
           </td>
           <td>
-            <input size="4" id="P3P_PRIMER_NAME_ACRONYM_RIGHT" onchange="changeSettings(this);" type="text">
+            <input size="4" id="P3P_PRIMER_NAME_ACRONYM_RIGHT" type="text">
           </td>
           <td>
             <a id="P3P_PRIMER_NAME_ACRONYM_SPACER_HELP">Primer Name Spacer:</a>
           </td>
           <td>
-            <input size="4" id="P3P_PRIMER_NAME_ACRONYM_SPACER" onchange="changeSettings(this);" type="text">
+            <input size="4" id="P3P_PRIMER_NAME_ACRONYM_SPACER" type="text">
           </td>
         </tr>
       </table>

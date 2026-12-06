@@ -285,7 +285,7 @@ function runPrefold() {
   }
   var temp = getHtmlTagValue("PRIMER_ANNEALING_TEMP");
   if ((temp == "") || (parseFloat(temp) < 0.0)) {
-    add_message("err","Primer3Prefold requires a an annealing temp > 0&deg;C.");
+    add_message("err","Primer3Prefold requires a an annealing temp > 0°C.");
     return;
   }
   del_all_messages ();
@@ -951,7 +951,7 @@ function initRunPrefold() {
 function init_primer3_versions() {
   var p3pVer = document.getElementById('P3P_ST_P3P_VERSION');
   if (p3pVer !== null) {
-    p3pVer.innerHTML = primer3plus_version;
+    p3pVer.textContent = primer3plus_version;
   }
   var p3Ver = document.getElementById('P3P_ST_P3_VERSION');
   if (p3Ver !== null) {
@@ -964,11 +964,11 @@ function init_primer3_versions() {
       .post(`${API_URL}/primer3version`, formData)
       .then(res => {
           if (res.status === 200) {
-            p3Ver.innerHTML = res.data;
+            p3Ver.textContent = res.data;
         }
       })
       .catch(function (error) {
-        p3Ver.innerHTML = "---";
+        p3Ver.textContent = "---";
       });
   }
 }
@@ -1011,15 +1011,14 @@ function processPrefoldData(){
     returnHTML += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'
     returnHTML += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'
     returnHTML += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'
-    returnHTML += '<input value="Send to Primer3Plus"'
-    returnHTML += ' onclick="window.open(\'index.html?UUID=' + results["P3P_UUID"] + '\', \'_blank\');"'
+    returnHTML += '<input value="Send to Primer3Plus" data-p3p-action="send-prefold"'
     returnHTML += ' type="button" style="background: #83db7b;"><br /><br />'
   }
   if (results.hasOwnProperty("P3P_PREFOLD_DELTA_G")) { 
     returnHTML += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'
     returnHTML += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'
     returnHTML += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'
-    returnHTML += 'dG = ' + results["P3P_PREFOLD_DELTA_G"];
+    returnHTML += 'dG = ' + escapeHtml(results["P3P_PREFOLD_DELTA_G"]);
   }
   returnHTML += '</div>';
   returnHTML += createHTMLsequence(results, -1);
@@ -1055,7 +1054,7 @@ function processAmplicon3Data(){
     var returnHTML = '<p style="padding: 20px">\n';
     for (var i = 0; i < p3pErrLines.length; i++) {
       add_message("err", p3pErrLines[i]);
-      returnHTML += p3pErrLines[i] + '<br />\n';
+      returnHTML += escapeHtml(p3pErrLines[i]) + '<br />\n';
     }
     returnHTML = '</p>\n';
   } else {
@@ -1065,41 +1064,41 @@ function processAmplicon3Data(){
     if (results.hasOwnProperty("AMPLICON_MELTPOINTS")) {
       returnHTML += '<tr>\n<td></td>\n<td style="font-weight: bold; font-size: large;">Melting Temperature:</td>\n';
       returnHTML += '<td style="text-align: right;font-weight: bold;  font-size: large;">';
-      returnHTML += results["AMPLICON_MELTPOINTS"].replace(/,/g, "&deg;C, ");
+      returnHTML += escapeHtml(results["AMPLICON_MELTPOINTS"]).replace(/,/g, "&deg;C, ");
       returnHTML += '&deg;C</td>\n<td></td>\n</tr>\n';
     }
     if (results.hasOwnProperty("AMPLICON_PRODUCT_SIZE")) {
       returnHTML += '<tr>\n<td></td>\n<td>Amplicon Length:</td>\n<td style="text-align: right">';
-      returnHTML += results["AMPLICON_PRODUCT_SIZE"] + ' bp</td>\n<td></td>\n</tr>\n';
+      returnHTML += escapeHtml(results["AMPLICON_PRODUCT_SIZE"]) + ' bp</td>\n<td></td>\n</tr>\n';
     }
     if (results.hasOwnProperty("AMPLICON_GC_PERCENT")) {
       returnHTML += '<tr>\n<td></td>\n<td>Amplicon GC:</td>\n<td style="text-align: right">';
-      returnHTML += results["AMPLICON_GC_PERCENT"] + '%</td>\n<td></td>\n</tr>\n';
+      returnHTML += escapeHtml(results["AMPLICON_GC_PERCENT"]) + '%</td>\n<td></td>\n</tr>\n';
     }
     returnHTML += '<tr>\n<td></td>\n<td></td>\n<td></td>\n<td></td>\n</tr>\n';
     if (results.hasOwnProperty("AMPLICON_MONOVALENT")) {
       returnHTML += '<tr>\n<td></td>\n<td>Monovalent Salt:</td>\n<td style="text-align: right">';
-      returnHTML += results["AMPLICON_MONOVALENT"] + ' mM</td>\n<td></td>\n</tr>\n';
+      returnHTML += escapeHtml(results["AMPLICON_MONOVALENT"]) + ' mM</td>\n<td></td>\n</tr>\n';
     }
     if (results.hasOwnProperty("AMPLICON_DIVALENT")) {
       returnHTML += '<tr>\n<td></td>\n<td>Divalent Salt:</td>\n<td style="text-align: right">';
-      returnHTML += results["AMPLICON_DIVALENT"] + ' mM</td>\n<td></td>\n</tr>\n';
+      returnHTML += escapeHtml(results["AMPLICON_DIVALENT"]) + ' mM</td>\n<td></td>\n</tr>\n';
     }
     if (results.hasOwnProperty("AMPLICON_DNTPS")) {
       returnHTML += '<tr>\n<td></td>\n<td>DNTPs:</td>\n<td style="text-align: right">';
-      returnHTML += results["AMPLICON_DNTPS"] + ' mM</td>\n<td></td>\n</tr>\n';
+      returnHTML += escapeHtml(results["AMPLICON_DNTPS"]) + ' mM</td>\n<td></td>\n</tr>\n';
     }
     if (results.hasOwnProperty("AMPLICON_DMSO")) {
       returnHTML += '<tr>\n<td></td>\n<td>DMSO:</td>\n<td style="text-align: right">';
-      returnHTML += results["AMPLICON_DMSO"] + '%</td>\n<td></td>\n</tr>\n';
+      returnHTML += escapeHtml(results["AMPLICON_DMSO"]) + '%</td>\n<td></td>\n</tr>\n';
     }
     if (results.hasOwnProperty("AMPLICON_DMSO_CORRECTION")) {
       returnHTML += '<tr>\n<td></td>\n<td>DMSO Factor:</td>\n<td style="text-align: right">';
-      returnHTML += results["AMPLICON_DMSO_CORRECTION"] + '</td>\n<td></td>\n</tr>\n';
+      returnHTML += escapeHtml(results["AMPLICON_DMSO_CORRECTION"]) + '</td>\n<td></td>\n</tr>\n';
     }
     if (results.hasOwnProperty("AMPLICON_FORMAMID")) {
       returnHTML += '<tr>\n<td></td>\n<td>Formamide:</td>\n<td style="text-align: right">';
-      returnHTML += results["AMPLICON_FORMAMID"] + ' mol/l</td>\n<td></td>\n</tr>\n';
+      returnHTML += escapeHtml(results["AMPLICON_FORMAMID"]) + ' mol/l</td>\n<td></td>\n</tr>\n';
     }
     if (results.hasOwnProperty("AMPLICON_TEMPERATURES")) {
       amp_temp = results["AMPLICON_TEMPERATURES"].split(',');
@@ -1253,8 +1252,8 @@ function processResData(){
     returnHTML += createResultsPrimerList(results, -2);
   }
   returnHTML += '<div id="p3p_uuid_link">\n  Link to the results (valid 3 days): \n';
-  var linkAddr = INDEX_LINK_URL + "?UUID=" + results["P3P_UUID"];
-  returnHTML += '<a href="' + linkAddr + '">' + linkAddr + '</a>\n';
+  var linkAddr = INDEX_LINK_URL + "?UUID=" + encodeURIComponent(results["P3P_UUID"]);
+  returnHTML += '<a href="' + escapeHtml(linkAddr) + '">' + escapeHtml(linkAddr) + '</a>\n';
   returnHTML += '</div>\n';
   // Add statistics
   returnHTML += createPrimerStatistics(results);
@@ -1263,9 +1262,47 @@ function processResData(){
   document.getElementById('P3P_RESULTS_BOX').innerHTML = returnHTML;
 }
 
-window.updateResultsElement = updateResultsElement;
 function updateResultsElement(elm) {
   results[elm.id] = getHtmlTagValue(elm.id);
+}
+
+// The result views are HTML text written into P3P_RESULTS_BOX. One listener
+// on the box serves them all: buttons name their action in data-p3p-action,
+// fields that change a value in results carry data-p3p-result.
+function initResultsBox() {
+  var box = document.getElementById('P3P_RESULTS_BOX');
+  if (box === null) {
+    return;
+  }
+  box.addEventListener('click', resultsBoxClick);
+  box.addEventListener('change', resultsBoxChange);
+}
+
+function resultsBoxClick(event) {
+  var action = event.target.getAttribute('data-p3p-action');
+  if (action == "first-pair") {
+    changeFirstPrimerPair();
+  } else if (action == "previous-pair") {
+    changeSelectedPrimerPair(-1);
+  } else if (action == "next-pair") {
+    changeSelectedPrimerPair(1);
+  } else if (action == "last-pair") {
+    changeLastPrimerPair(parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) - 1);
+  } else if (action == "genome-browser") {
+    goToGenomeBrowser();
+  } else if (action == "upload-manager") {
+    uploadToPrimer3Manager();
+  } else if (action == "go-manager") {
+    goToPrimer3Manager();
+  } else if (action == "send-prefold") {
+    window.open('index.html?UUID=' + encodeURIComponent(results["P3P_UUID"]), '_blank');
+  }
+}
+
+function resultsBoxChange(event) {
+  if (event.target.getAttribute('data-p3p-result') !== null) {
+    updateResultsElement(event.target);
+  }
 }
 
 function createPrimer3ManagerBar() {
@@ -1278,17 +1315,16 @@ function createPrimer3ManagerBar() {
   ret += '    <td><input id="P3P_ALL_PRIMERS_SELECTED" type="checkbox"> &nbsp; Select all Primers</td>\n';
   ret += '    <td style="text-align: right;">\n';
   if (genomeBrowserUrl() != "") {
-    ret += '      <input value="Return to UCSC Genome Browser" onclick="goToGenomeBrowser();" type="button">&nbsp;\n';
+    ret += '      <input value="Return to UCSC Genome Browser" data-p3p-action="genome-browser" type="button">&nbsp;\n';
   }
-  ret += '      <input value="Send Selected Primers to Primer3Manager" onclick="uploadToPrimer3Manager();" type="button">&nbsp;\n';
-  ret += '      <input value="Go to Primer3Manager" onclick="goToPrimer3Manager();"type="button">&nbsp;\n';
+  ret += '      <input value="Send Selected Primers to Primer3Manager" data-p3p-action="upload-manager" type="button">&nbsp;\n';
+  ret += '      <input value="Go to Primer3Manager" data-p3p-action="go-manager" type="button">&nbsp;\n';
   ret += '    </td>';
   ret += '  </tr>';
   ret += '</table>';
   return ret;
 }
 
-window.uploadToPrimer3Manager = uploadToPrimer3Manager;
 function uploadToPrimer3Manager(){
   var clData = localStorage.getItem("P3M_ALL_DATA");
   if (clData === null) {
@@ -1384,7 +1420,6 @@ function uploadToPrimer3Manager(){
   goToPrimer3Manager();
 }
 
-window.goToPrimer3Manager = goToPrimer3Manager;
 function goToPrimer3Manager(){
   var win = window.open("primer3manager.html", 'Primer3Manager');
   win.focus();
@@ -1422,7 +1457,6 @@ function genomeBrowserUrl() {
   return url.href;
 }
 
-window.goToGenomeBrowser = goToGenomeBrowser;
 function goToGenomeBrowser(){
   var link = genomeBrowserUrl();
   if (link != "") {
@@ -1463,20 +1497,20 @@ function createResultsPrimerCheck(res) {
   retHTML += '  <tr class="p3p_left_primer">\n';
   retHTML += '    <td class="p3p_oligo_cell">Oligo:</td>\n';
   retHTML += '    <td class="p3p_oligo_cell">';
-  retHTML += '<input id="PRIMER_' + type + '0_NAME" onchange="updateResultsElement(this);" ';
-  retHTML += 'value="' + res["PRIMER_" + type + "_0_NAME"] + '" size="40" type="text"></td>\n';
+  retHTML += '<input id="PRIMER_' + type + '0_NAME" data-p3p-result="1" ';
+  retHTML += 'value="' + escapeHtml(res["PRIMER_" + type + "_0_NAME"]) + '" size="40" type="text"></td>\n';
   retHTML += '  </tr>\n';
   retHTML += '  <tr>\n';
   retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_SEQUENCE">Sequence:</a></td>\n';
   retHTML += '    <td class="p3p_oligo_cell">';
-  retHTML += '<input id="PRIMER_' + type + '0_SEQUENCE" onchange="updateResultsElement(this);" ';
-  retHTML += 'value="' + res["PRIMER_" + type + "_0_SEQUENCE"] + '" size="90" type="text"></td>\n';
+  retHTML += '<input id="PRIMER_' + type + '0_SEQUENCE" data-p3p-result="1" ';
+  retHTML += 'value="' + escapeHtml(res["PRIMER_" + type + "_0_SEQUENCE"]) + '" size="90" type="text"></td>\n';
   retHTML += '  </tr>\n';
   retHTML += '  <tr>\n';
   retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4">Length:</a></td>\n';
   retHTML += '    <td class="p3p_oligo_cell">';
   var primerPos = res["PRIMER_" + type + "_0"].split(',');
-  retHTML += primerPos[1];
+  retHTML += escapeHtml(primerPos[1]);
   retHTML += ' bp</td>\n  </tr>\n';
   retHTML += '  <tr>\n';
   retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_TM">Tm:</a></td>\n';
@@ -1526,26 +1560,26 @@ function createResultsPrimerCheck(res) {
       (res["PRIMER_" + type + "_0_LIBRARY_MISPRIMING"] != "")) {
     retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot;
     retHTML += 'PRIMER_RIGHT_4_LIBRARY_MISPRIMING">Library Mispriming:</a></td>\n';
-    retHTML += '   <td class="p3p_oligo_cell">' + res["PRIMER_" + type + "_0_LIBRARY_MISPRIMING"] + '</td>\n  </tr>\n';
+    retHTML += '   <td class="p3p_oligo_cell">' + escapeHtml(res["PRIMER_" + type + "_0_LIBRARY_MISPRIMING"]) + '</td>\n  </tr>\n';
   }
   if (res.hasOwnProperty("PRIMER_" + type + "_0_LIBRARY_MISHYB") &&
       (res["PRIMER_" + type + "_0_LIBRARY_MISHYB"] != "")) {
     retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot;
     retHTML += 'PRIMER_INTERNAL_4_LIBRARY_MISHYB">Library Mishyb:</a></td>\n';
-    retHTML += '   <td class="p3p_oligo_cell">' + res["PRIMER_" + type + "_0_LIBRARY_MISHYB"] + '</td>\n  </tr>\n';
+    retHTML += '   <td class="p3p_oligo_cell">' + escapeHtml(res["PRIMER_" + type + "_0_LIBRARY_MISHYB"]) + '</td>\n  </tr>\n';
   }
   if (res.hasOwnProperty("PRIMER_" + type + "_0_MIN_SEQ_QUALITY") &&
       (res["PRIMER_" + type + "_0_MIN_SEQ_QUALITY"] != "")) {
     retHTML += '     <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot;
     retHTML += 'PRIMER_RIGHT_4_MIN_SEQ_QUALITY">Min Seq Quality:</a></td>\n';
-    retHTML += '   <td class="p3p_oligo_cell">' + res["PRIMER_" + type + "_0_MIN_SEQ_QUALITY"] + '</td>\n  </tr>\n';
+    retHTML += '   <td class="p3p_oligo_cell">' + escapeHtml(res["PRIMER_" + type + "_0_MIN_SEQ_QUALITY"]) + '</td>\n  </tr>\n';
   }
   if (res.hasOwnProperty("PRIMER_" + type + "_0_PROBLEMS") &&
       (res["PRIMER_" + type + "_0_PROBLEMS"] != "")) {
     retHTML += '     <tr>\n    <td class="p3p_oligo_cell_problem"><a href="' + linkRoot;
     retHTML += 'PRIMER_RIGHT_4_PROBLEMS">Problems:</a></td>\n';
     retHTML += '   <td class="p3p_oligo_cell_problem">';
-    retHTML += res["PRIMER_" + type + "_0_PROBLEMS"] + '</td>\n  </tr>\n';
+    retHTML += escapeHtml(res["PRIMER_" + type + "_0_PROBLEMS"]) + '</td>\n  </tr>\n';
   }
   retHTML += '</table>\n</div>\n';
 
@@ -1557,7 +1591,7 @@ function partCheckSecStruct(res, linkRoot, tag, help, description) {
   if (res.hasOwnProperty(tag) && (res[tag] != "")) {
       retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot;
       retHTML += help + '" target="p3p_help">' + description + ':</a></td>\n<td class="p3p_oligo_cell"><pre>\n';
-      var secStr = res[tag];
+      var secStr = escapeHtml(res[tag]);
       secStr = secStr.replace(/\\n/g, "\n");
       secStr = secStr.replace(/U\+25(\d\d)/g, "&#x25$1;");
       retHTML += secStr + '</pre></td>\n';
@@ -1571,19 +1605,19 @@ function createResultsDetection(res){
 
   var maxPrimers = parseInt(res["PRIMER_PAIR_NUM_RETURNED"]) - 1;
   ret += '<div class="p3p_fit_to_table">\n';
-  ret += '  <input value="First Primer Pair" type="button" onclick="changeFirstPrimerPair();"';
+  ret += '  <input value="First Primer Pair" type="button" data-p3p-action="first-pair"';
   if (selectedPrimerPair < 1) {
     ret += ' disabled';
   }
-  ret += '>\n  <input value="Previous Primer Pair" type="button" onclick="changeSelectedPrimerPair(-1);"';
+  ret += '>\n  <input value="Previous Primer Pair" type="button" data-p3p-action="previous-pair"';
   if (selectedPrimerPair < 1) {
     ret += ' disabled';
   }
-  ret += '>\n  <input value="Next Primer Pair" type="button" onclick="changeSelectedPrimerPair(1);"';
+  ret += '>\n  <input value="Next Primer Pair" type="button" data-p3p-action="next-pair"';
   if (selectedPrimerPair > maxPrimers - 1) {
     ret += ' disabled';
   }
-  ret += '>\n  <input value="Last Primer Pair" type="button" onclick="changeLastPrimerPair(' + maxPrimers + ');"';
+  ret += '>\n  <input value="Last Primer Pair" type="button" data-p3p-action="last-pair"';
   if (selectedPrimerPair > maxPrimers - 1) {
     ret += ' disabled';
   }
@@ -1592,19 +1626,19 @@ function createResultsDetection(res){
   ret += createPrimerBox(res, selectedPrimerPair);
 
   ret += '<div class="p3p_fit_to_table">\n';
-  ret += '  <input value="First Primer Pair" type="button" onclick="changeFirstPrimerPair();"';
+  ret += '  <input value="First Primer Pair" type="button" data-p3p-action="first-pair"';
   if (selectedPrimerPair < 1) {
     ret += ' disabled';
   }
-  ret += '>\n  <input value="Previous Primer Pair" type="button" onclick="changeSelectedPrimerPair(-1);"';
+  ret += '>\n  <input value="Previous Primer Pair" type="button" data-p3p-action="previous-pair"';
   if (selectedPrimerPair < 1) {
     ret += ' disabled';
   }
-  ret += '>\n  <input value="Next Primer Pair" type="button" onclick="changeSelectedPrimerPair(1);"';
+  ret += '>\n  <input value="Next Primer Pair" type="button" data-p3p-action="next-pair"';
   if (selectedPrimerPair > maxPrimers - 1) {
     ret += ' disabled';
   }
-  ret += '>\n  <input value="Last Primer Pair" type="button" onclick="changeLastPrimerPair(' + maxPrimers + ');"';
+  ret += '>\n  <input value="Last Primer Pair" type="button" data-p3p-action="last-pair"';
   if (selectedPrimerPair > maxPrimers - 1) {
     ret += ' disabled';
   }
@@ -1614,7 +1648,6 @@ function createResultsDetection(res){
   return ret;
 }
 
-window.changeFirstPrimerPair = changeFirstPrimerPair;
 function changeFirstPrimerPair() {
   selectedPrimerPair = 0;
   var returnHTML = createResultsDetection(results);
@@ -1622,7 +1655,6 @@ function changeFirstPrimerPair() {
   document.getElementById('P3P_RESULTS_BOX').innerHTML = returnHTML;
 }
 
-window.changeSelectedPrimerPair = changeSelectedPrimerPair;
 function changeSelectedPrimerPair(it) {
   selectedPrimerPair = selectedPrimerPair + it;
   var returnHTML = createResultsDetection(results);
@@ -1630,7 +1662,6 @@ function changeSelectedPrimerPair(it) {
   document.getElementById('P3P_RESULTS_BOX').innerHTML = returnHTML;
 }
 
-window.changeLastPrimerPair = changeLastPrimerPair;
 function changeLastPrimerPair(it) {
   selectedPrimerPair = it;
   var returnHTML = createResultsDetection(results);
@@ -1718,14 +1749,14 @@ function createPrimerBox(res, nr) {
   retHtml += '  </colgroup>\n';
   retHtml += '  <tr>\n';
   retHtml += '    <td colspan="12" class="p3p_pair_box_cell">\n';
-  retHtml += '      <input id="PRIMER_PAIR_' + nr + '_SELECTED" onchange="updateResultsElement(this);" ';
+  retHtml += '      <input id="PRIMER_PAIR_' + nr + '_SELECTED" data-p3p-result="1" ';
   if (res.hasOwnProperty("PRIMER_PAIR_" + nr + "_SELECTED") &&
       (res["PRIMER_PAIR_" + nr + "_SELECTED"] == "1")) {
     retHtml += "checked=\"checked\" ";
   }
   retHtml += 'type="checkbox">&nbsp;Pair ' + (nr + 1 ) +':\n      ';
-  retHtml += '<input id="PRIMER_PAIR_' + nr + '_NAME" onchange="updateResultsElement(this);" value="';
-  retHtml += res["PRIMER_PAIR_" + nr + "_NAME"] + '" size="40" type="text">\n      ';
+  retHtml += '<input id="PRIMER_PAIR_' + nr + '_NAME" data-p3p-result="1" value="';
+  retHtml += escapeHtml(res["PRIMER_PAIR_" + nr + "_NAME"]) + '" size="40" type="text">\n      ';
   retHtml += '</td>\n    </tr>';
 
   retHtml += partPrimerData(res, nr, "LEFT");
@@ -1735,7 +1766,7 @@ function createPrimerBox(res, nr) {
   retHtml += '  <tr class="p3p_primer_pair">\n';
   retHtml += '    <td colspan="4" class="p3p_pair_box_cell_s"><strong>Pair:</strong>&nbsp;&nbsp;&nbsp;\n';
   retHtml += '      <a href="' + linkRoot + 'PRIMER_PAIR_4_PRODUCT_SIZE">Product Size:</a>&nbsp;\n';
-  retHtml += '&nbsp;' + res["PRIMER_PAIR_" + nr + "_PRODUCT_SIZE"] + ' bp</td>\n';
+  retHtml += '&nbsp;' + escapeHtml(res["PRIMER_PAIR_" + nr + "_PRODUCT_SIZE"]) + ' bp</td>\n';
   retHtml += '    <td class="p3p_pair_box_cell_s">' + productTM + '</td>\n';
   retHtml += '    <td class="p3p_pair_box_cell_s">' + productOligDiff + '</td>\n';
   retHtml += '    <td class="p3p_pair_box_cell_s">' + primerAny + '</td>\n';
@@ -1806,14 +1837,14 @@ function partPrimerData(res, nr, type) {
     retHTML += '  <tr class="p3p_' + cssName + '">\n';
     retHTML += '    <td colspan="2" class="p3p_pair_box_cell">&nbsp;' + writeName  + ' ' + (nr +1) + ':</td>\n';
     retHTML += '    <td colspan="10" class="p3p_pair_box_cell">'; 
-    retHTML += '<input id="PRIMER_' + type + '_' + nr + '_SEQUENCE" onchange="updateResultsElement(this);" ';
-    retHTML += 'value="' + res["PRIMER_" + type + "_" + nr + "_SEQUENCE"] + '" size="90" type="text"></td>\n';
+    retHTML += '<input id="PRIMER_' + type + '_' + nr + '_SEQUENCE" data-p3p-result="1" ';
+    retHTML += 'value="' + escapeHtml(res["PRIMER_" + type + "_" + nr + "_SEQUENCE"]) + '" size="90" type="text"></td>\n';
     retHTML += '  </tr>\n';
     retHTML += '  <tr>\n';
     retHTML += '    <td class="p3p_pair_box_cell_s"><a href="' + linkRoot;
-    retHTML += 'PRIMER_RIGHT_4" target="p3p_help">Start:</a> ' + primerPos[0] + '</td>\n';
+    retHTML += 'PRIMER_RIGHT_4" target="p3p_help">Start:</a> ' + escapeHtml(primerPos[0]) + '</td>\n';
     retHTML += '    <td colspan="2" class="p3p_pair_box_cell_s"><a href="' + linkRoot;
-    retHTML += 'PRIMER_RIGHT_4" target="p3p_help">Length:</a> ' + primerPos[1] + ' bp</td>\n';
+    retHTML += 'PRIMER_RIGHT_4" target="p3p_help">Length:</a> ' + escapeHtml(primerPos[1]) + ' bp</td>\n';
     retHTML += '    <td class="p3p_pair_box_cell_s"><a href="' + linkRoot;
     retHTML += 'PRIMER_RIGHT_4_TM" target="p3p_help">Tm:</a> ' + primerTM + ' C </td>\n';
     retHTML += '    <td class="p3p_pair_box_cell_s"><a href="' + linkRoot;
@@ -1861,12 +1892,12 @@ function partPrimerData(res, nr, type) {
       if (res.hasOwnProperty("PRIMER_" + type + "_" + nr + "_POSITION_PENALTY") &&
           (res["PRIMER_" + type + "_" + nr + "_POSITION_PENALTY"] != "")) {
         primerPosPen = '<a href="' + linkRoot + 'PRIMER_RIGHT_4_POSITION_PENALTY" target="p3p_help">Position Penalty:</a>&nbsp;&nbsp;';
-        primerPosPen += res["PRIMER_" + type + "_" + nr + "_POSITION_PENALTY"];
+        primerPosPen += escapeHtml(res["PRIMER_" + type + "_" + nr + "_POSITION_PENALTY"]);
       }
       if (res.hasOwnProperty("PRIMER_" + type + "_" + nr + "_MIN_SEQ_QUALITY") &&
           (res["PRIMER_" + type + "_" + nr + "_MIN_SEQ_QUALITY"] != "")) {
         primerMinSeqQual = '<a href="' + linkRoot + 'PRIMER_RIGHT_4_MIN_SEQ_QUALITY" target="p3p_help">Min Seq Quality:</a>&nbsp;&nbsp;';
-        primerMinSeqQual += res["PRIMER_" + type + "_" + nr + "_MIN_SEQ_QUALITY"];
+        primerMinSeqQual += escapeHtml(res["PRIMER_" + type + "_" + nr + "_MIN_SEQ_QUALITY"]);
       }
       retHTML += '  <tr>\n';
       retHTML += '    <td colspan="3" class="p3p_pair_box_cell">' + primerPosPen + '</td>\n';
@@ -1884,7 +1915,7 @@ function partPrimerData(res, nr, type) {
       retHTML += '  <tr>\n';
       retHTML += '    <td colspan="12" class="p3p_pair_box_cell">';
       retHTML += '<a href="' + linkRoot + 'PRIMER_RIGHT_4_LIBRARY_MISPRIMING" target="p3p_help">Library Mispriming:</a>&nbsp;';
-      retHTML += res["PRIMER_" + type + "_" + nr + "_LIBRARY_MISPRIMING"] + '</td>\n';
+      retHTML += escapeHtml(res["PRIMER_" + type + "_" + nr + "_LIBRARY_MISPRIMING"]) + '</td>\n';
       retHTML += '  </tr>\n';
     }
 
@@ -1893,7 +1924,7 @@ function partPrimerData(res, nr, type) {
       retHTML += '  <tr>\n';
       retHTML += '    <td colspan="12" class="p3p_pair_box_cell">';
       retHTML += '<a href="' + linkRoot + 'PRIMER_INTERNAL_4_LIBRARY_MISHYB" target="p3p_help">Library Mishyb:</a>&nbsp;';
-      retHTML += res["PRIMER_" + type + "_" + nr + "_LIBRARY_MISHYB"] + '</td>\n';
+      retHTML += escapeHtml(res["PRIMER_" + type + "_" + nr + "_LIBRARY_MISHYB"]) + '</td>\n';
       retHTML += '  </tr>\n';
     }
     if (res.hasOwnProperty("PRIMER_" + type + "_" + nr + "_PROBLEMS") && 
@@ -1901,7 +1932,7 @@ function partPrimerData(res, nr, type) {
       retHTML += '  <tr>\n';
       retHTML += '    <td class="primer3plus_cell_no_border_problem" colspan="2"><a href="';
       retHTML += linkRoot + 'PRIMER_RIGHT_4_PROBLEMS" target="p3p_help">Problems:</a></td>\n';
-      retHTML += '    <td class="primer3plus_cell_no_border_problem" colspan="9">' + res["PRIMER_" + type + "_" + nr + "_PROBLEMS"] + '</td>\n';
+      retHTML += '    <td class="primer3plus_cell_no_border_problem" colspan="9">' + escapeHtml(res["PRIMER_" + type + "_" + nr + "_PROBLEMS"]) + '</td>\n';
       retHTML += '  </tr>\n';
     }
   }
@@ -1914,7 +1945,7 @@ function partBoxSecStruct(res, linkRoot, tag, help, description) {
       retHTML += '  <tr>\n';
       retHTML += '    <td colspan="12" class="p3p_pair_box_cell">';
       retHTML += '<a href="' + linkRoot + help + '" target="p3p_help">' + description + ':</a><br />\n<pre>\n   ';
-      var secStr = res[tag];
+      var secStr = escapeHtml(res[tag]);
       secStr = secStr.replace(/\\n/g, "\n   ");
       secStr = secStr.replace(/U\+25(\d\d)/g, "&#x25$1;");
       retHTML += secStr + '</pre></td>\n';
@@ -2043,7 +2074,7 @@ function createHTMLsequence(res, primerNr) {
       }
       preFormat = baseFormat;
     }
-    resHTML += base;
+    resHTML += escapeHtml(base);
     if (((i + 1) % 50) == 0) {
       // If the next is a linebreak end the <a> in new round
       resHTML += '</a></td>\n  </tr>\n';
@@ -2167,13 +2198,13 @@ function divLongList (res, primerType) {
   while ((res.hasOwnProperty("PRIMER_" + primerType + "_" + counter)) && (counter < 500)) {
     var primerPos = res["PRIMER_" + primerType + "_" + counter].split(',');
     retHTML += '  <tr>\n    <td class="p3p_cell_long_list_l">';
-    retHTML += '<input id="PRIMER_' + primerType + "_" + counter + '_SELECTED" onchange="updateResultsElement(this);" type="checkbox">&nbsp;';
-    retHTML += '<input id="PRIMER_' + primerType + "_" + counter + '_NAME" onchange="updateResultsElement(this);"';
-    retHTML += 'value="' + res["PRIMER_" + primerType + "_" + counter + "_NAME"] + '" size="10" type="text"></td>\n';
-    retHTML += '    <td class="p3p_cell_long_list_l"><input id="PRIMER_' + primerType + "_" + counter + '_SEQUENCE" onchange="updateResultsElement(this);" value="';
-    retHTML += res["PRIMER_" + primerType + "_" + counter + "_SEQUENCE"] + '" size="30" type="text"></td>\n';
-    retHTML += '    <td class="p3p_cell_long_list_r">' + primerPos[0] + '</td>\n';
-    retHTML += '    <td class="p3p_cell_long_list_r">' + primerPos[1] + '</td>\n';
+    retHTML += '<input id="PRIMER_' + primerType + "_" + counter + '_SELECTED" data-p3p-result="1" type="checkbox">&nbsp;';
+    retHTML += '<input id="PRIMER_' + primerType + "_" + counter + '_NAME" data-p3p-result="1" ';
+    retHTML += 'value="' + escapeHtml(res["PRIMER_" + primerType + "_" + counter + "_NAME"]) + '" size="10" type="text"></td>\n';
+    retHTML += '    <td class="p3p_cell_long_list_l"><input id="PRIMER_' + primerType + "_" + counter + '_SEQUENCE" data-p3p-result="1" value="';
+    retHTML += escapeHtml(res["PRIMER_" + primerType + "_" + counter + "_SEQUENCE"]) + '" size="30" type="text"></td>\n';
+    retHTML += '    <td class="p3p_cell_long_list_r">' + escapeHtml(primerPos[0]) + '</td>\n';
+    retHTML += '    <td class="p3p_cell_long_list_r">' + escapeHtml(primerPos[1]) + '</td>\n';
     retHTML += '    <td class="p3p_cell_long_list_r">' + Number.parseFloat(res["PRIMER_" + primerType + "_" + counter + "_TM"]).toFixed(1) + '</td>\n';
     retHTML += '    <td class="p3p_cell_long_list_r">' + Number.parseFloat(res["PRIMER_" + primerType + "_" + counter + "_GC_PERCENT"]).toFixed(1) + '</td>\n';
     retHTML += '    <td class="p3p_cell_long_list_r">' + Number.parseFloat(res["PRIMER_" + primerType + "_" + counter + "_SELF_ANY" + thAdd]).toFixed(1) + '</td>\n';
@@ -2229,7 +2260,7 @@ function createPrimerStatisticsPart(res,type,name) {
   if (res.hasOwnProperty(type) && (res[type] != "")) {
     retHTML += '  <tr>\n';
     retHTML += '    <td class="p3p_cell_with_border">' + name + ':</td>\n';
-    retHTML += '    <td class="p3p_cell_with_border">' + res[type] + '</td>\n';
+    retHTML += '    <td class="p3p_cell_with_border">' + escapeHtml(res[type]) + '</td>\n';
     retHTML += '  </tr>\n';
   }
   return retHTML;
@@ -2413,6 +2444,18 @@ function serverErrorText(response) {
   return text;
 }
 
+// Text for HTML that is built as a string and written with innerHTML: the
+// characters that HTML reads as markup become entities
+function escapeHtml(text) {
+  var ret = String(text);
+  ret = ret.replace(/&/g, "&amp;");
+  ret = ret.replace(/</g, "&lt;");
+  ret = ret.replace(/>/g, "&gt;");
+  ret = ret.replace(/"/g, "&quot;");
+  ret = ret.replace(/'/g, "&#39;");
+  return ret;
+}
+
 function add_message(level,message) {
   var arr = null;
   if (level == "err") {
@@ -2458,7 +2501,7 @@ function refresh_message(level) {
   } else {
     var txt = "";
     for (var i = 0; i < arr.length; i++) {
-      txt += arr[i] + "<br />";
+      txt += escapeHtml(arr[i]) + "<br />";
     }
     box.innerHTML = txt;
     el.style.display="inline";
@@ -2486,6 +2529,7 @@ function initElements(){
   initDebug();
   init_primer3_versions();
   initLoadCompareFunct();
+  initResultsBox();
 }
 
 function updateInterface(){
@@ -2588,7 +2632,7 @@ function blaParameters() {
     }
   }
   var out = document.getElementById('sequenceTextarea');  
-  out.innerHTML = alles;
+  out.textContent = alles;
 }
 
 function saveGetTag(tag){
@@ -3511,12 +3555,12 @@ function runCompFiles() {
     ret += '  </colgroup>\n';
     ret += '  <tr>\n';
     ret += '    <td class="p3p_comp_file_l"><strong>Tag</strong></td>\n';
-    ret += '    <td class="p3p_comp_file_r"><strong>' + dataName[0] + '</strong></td>\n';
+    ret += '    <td class="p3p_comp_file_r"><strong>' + escapeHtml(dataName[0]) + '</strong></td>\n';
     ret += '  </tr>\n';
     for (var i = 0; i < usedTags.length; i++) {
       ret += '  <tr>\n';
-      ret += '    <td class="p3p_comp_file_l">' + usedTags[i] + '</td>\n';
-      ret += '    <td class="p3p_comp_file_r">' + data[0][usedTags[i]] + '</td>\n';
+      ret += '    <td class="p3p_comp_file_l">' + escapeHtml(usedTags[i]) + '</td>\n';
+      ret += '    <td class="p3p_comp_file_r">' + escapeHtml(data[0][usedTags[i]]) + '</td>\n';
       ret += '  </tr>\n'; 
     }
     ret += '</table>\n';
@@ -3531,8 +3575,8 @@ function runCompFiles() {
     header += '  </colgroup>\n';
     header += '  <tr>\n';
     header += '    <td class="p3p_comp_file_l"><strong>Tag</strong></td>\n';
-    header += '    <td class="p3p_comp_file_r"><strong>' + dataName[0] + '</strong></td>\n';
-    header += '    <td class="p3p_comp_file_r"><strong>' + dataName[1] + '</strong></td>\n';
+    header += '    <td class="p3p_comp_file_r"><strong>' + escapeHtml(dataName[0]) + '</strong></td>\n';
+    header += '    <td class="p3p_comp_file_r"><strong>' + escapeHtml(dataName[1]) + '</strong></td>\n';
     header += '  </tr>\n';
     different += header;
     samesame += header;
@@ -3542,18 +3586,18 @@ function runCompFiles() {
       var tagVal1 = '<a style="color: red">Tag absent in file</a>';
       var tagVal2 = '<a style="color: red">Tag absent in file</a>';
       if (data[0].hasOwnProperty(usedTags[i]) && data[1].hasOwnProperty(usedTags[i])){
-        tagVal1 = data[0][usedTags[i]];
-        tagVal2 = data[1][usedTags[i]];
+        tagVal1 = escapeHtml(data[0][usedTags[i]]);
+        tagVal2 = escapeHtml(data[1][usedTags[i]]);
         k = 0;	      
       } else if (data[0].hasOwnProperty(usedTags[i]) && !(data[1].hasOwnProperty(usedTags[i]))){
-        tagVal1 = data[0][usedTags[i]];
+        tagVal1 = escapeHtml(data[0][usedTags[i]]);
         k = 1;
       } else if (!(data[0].hasOwnProperty(usedTags[i])) && data[1].hasOwnProperty(usedTags[i])){
-        tagVal2 = data[1][usedTags[i]];
+        tagVal2 = escapeHtml(data[1][usedTags[i]]);
         k = 2;
       }
       var oneTag = '  <tr>\n';
-      oneTag += '    <td class="p3p_comp_file_l">' + usedTags[i] + '</td>\n';
+      oneTag += '    <td class="p3p_comp_file_l">' + escapeHtml(usedTags[i]) + '</td>\n';
       oneTag += '    <td class="p3p_comp_file_r">' + tagVal1 + '</td>\n';
       oneTag += '    <td class="p3p_comp_file_r">' + tagVal2 + '</td>\n';
       oneTag += '  </tr>\n';

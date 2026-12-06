@@ -114,7 +114,8 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
   - catch `ValueError`;
   - on failure, answer with an `errors` reply (HTTP 400) instead of passing the text on.
 - **UUID hand-off:**
-  - `/upload` accepts GET or POST from outside sites such as the UCSC Genome Browser. It saves any tags it receives to `p3p_<uuid>_upload.txt` and redirects to `$URL_INDEX?UUID=<uuid>`. `URL_INDEX` defaults to `http://localhost:1234/index.html`.
+  - `/upload` accepts GET or POST from outside sites such as the UCSC Genome Browser. It saves the tags it receives to `p3p_<uuid>_upload.txt` and redirects to `$URL_INDEX?UUID=<uuid>`. `URL_INDEX` defaults to `http://localhost:1234/index.html`.
+  - `/upload` keeps only names made of letters, digits and `_`. In values it replaces `=` and line breaks with `_` (`cleanBoulderText()`).
   - On `index.html`, `checkForUUID()` then calls `/loadServerData`, which returns that upload file plus any saved input and output.
   - Prefold uses the same route: it writes `p3p_<uuid>_upload.txt`, and its "Send to Primer3Plus" button opens `index.html?UUID=…`.
   - Links to results reuse the UUID. The page calls them "valid 3 days", but no cleanup script is in this repo.
@@ -153,12 +154,13 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
 - **Build-time variables:** Parcel fills in `process.env.API_URL`, `HELP_LINK_URL` and `INDEX_LINK_URL` from `.env.development` or `.env.production`. `primer3manager.js` does not use them; it hard-codes its upload URL.
 - **Which script runs on which page:**
   - `primer3plus.js` serves `index.html`, `amplicon3plus.html`, `primer3prefold.html`, `primer3compareFiles.html` and `primer3plusAbout.html`. Each `init*()` function looks up its elements by id and does nothing if they are absent. Code in this file must therefore handle elements that don't exist on the current page.
-  - `primer3manager.js` stands alone. It keeps its primer list in `localStorage` under the key `P3M_ALL_DATA`, which `uploadToPrimer3Manager()` on the main page fills. It renders the list inside the iframe `P3M_LIST`: handlers used in the list are attached to `window.frames['P3M_LIST']`, and values are escaped with `encodeForXml()`. It exports FASTA, JSON and RDML.
+  - `primer3manager.js` stands alone. It keeps its primer list in `localStorage` under the key `P3M_ALL_DATA`, which `uploadToPrimer3Manager()` on the main page fills. It renders the list as the table `P3M_LIST_TABLE` inside the iframe `P3M_LIST`, with values escaped by `encodeForXml()`. `updateList()` rewrites the table and attaches its listeners every time: cells with `data-p3m-show` show that entry, checkboxes with `data-p3m-select` change the selection. `initPageButtons()`, `initPairFields()` and `initSettingFields()` connect the rest of the page. It exports FASTA, JSON and RDML.
   - `primer3statistics.js` serves the statistics page.
-- **The scripts load as ES modules** (`<script type="module">`), which has two consequences:
-  - A function called from an inline `onclick=` attribute, often inside HTML built as a string in JS, must be exposed with `window.fn = fn;`.
-  - The code runs in strict mode, so assigning to an undeclared variable throws an error.
-- **Shared helpers are copied, not imported.** Each script has its own copy of the message, tab and tag-value functions and `saveFile`. When changing one, change every copy.
+- **The scripts load as ES modules** (`<script type="module">`). The code runs in strict mode, so assigning to an undeclared variable throws an error.
+- **No inline handlers or scripts.** Neither the pages nor HTML built in JS contain `on…=` attributes or inline `<script>`, so a Content-Security-Policy with `script-src 'self'` stays possible. The notice for browsers without JavaScript is a `<noscript>` block.
+  - Give a new button or field an id and attach its listener with `addEventListener`, usually in an `init*()` function.
+  - In HTML built as a string, use the `data-` attributes of the listeners described under "Rendering results" and in the manager entry above.
+- **Shared helpers are copied, not imported.** Each script has its own copy of the message, tab and tag-value functions, `escapeHtml()` and `saveFile`. When changing one, change every copy.
 - **Bundled libraries:** axios (`static/libs/axios-0.27.0.min.js`) loads as a classic script and provides a global `axios`. `static/js/jszip.js` is loaded with `require` by the manager. Neither comes from npm.
 - **Tasks:** `PRIMER_TASK` drives the main page.
   - `showTaskSelection()` shows the description element `P3P_EXPLAIN_TASK_<TASK>` and calls `setTaskSelection()` to show or hide the region and primer inputs.
@@ -172,5 +174,10 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
   - The response is parsed into the global object `results`.
   - `calcP3PResultAdditions()` adds tags computed in the browser: `PRIMER_PAIR_<n>_AMPLICON`, `_NAME` and `_SELECTED`.
   - The `create*` functions build HTML strings, which are written into `#P3P_RESULTS_BOX` with `innerHTML`.
+  - Every value from `results`, a file or the server that goes into such HTML text passes through `escapeHtml()`. Primer3 echoes its input, and links to results or uploads carry text from other people. Text that is not HTML is set with `textContent`.
+  - Messages are plain text: `refresh_message()` escapes them. A message must not contain HTML, so write "°C", not "&deg;C".
+  - `initResultsBox()` attaches one `click` and one `change` listener to `P3P_RESULTS_BOX`.
+    - Buttons in the built HTML name their action in `data-p3p-action`; `resultsBoxClick()` dispatches it. A new action needs a branch there.
+    - Fields whose edits belong in `results` carry `data-p3p-result="1"`; `resultsBoxChange()` passes them to `updateResultsElement()`.
 - **Version number:** the version shown to users is `primer3plus_version` in `primer3plus.js`. The version in `package.json` is not kept in sync.
 - **Code style:** `.prettierrc` asks for no semicolons and single quotes. The code actually uses semicolons and mostly double quotes, and Prettier is not installed. Don't reformat files; follow the style of the surrounding code.

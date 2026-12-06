@@ -66,6 +66,18 @@ function serverErrorText(response) {
   return text;
 }
 
+// Text for HTML that is built as a string and written with innerHTML: the
+// characters that HTML reads as markup become entities
+function escapeHtml(text) {
+  var ret = String(text);
+  ret = ret.replace(/&/g, "&amp;");
+  ret = ret.replace(/</g, "&lt;");
+  ret = ret.replace(/>/g, "&gt;");
+  ret = ret.replace(/"/g, "&quot;");
+  ret = ret.replace(/'/g, "&#39;");
+  return ret;
+}
+
 function add_message(level,message) {
   var arr = null;
   if (level == "err") {
@@ -96,7 +108,7 @@ function refresh_message(level) {
   } else {
     var txt = "";
     for (var i = 0; i < arr.length; i++) {
-      txt += arr[i] + "<br />";
+      txt += escapeHtml(arr[i]) + "<br />";
     }
     box.innerHTML = txt;
     el.style.display="inline";
@@ -116,9 +128,9 @@ function formatTable() {
           alig = ' style="text-align: right"'
         }
         if (i == 0) {
-          res += "<th" + alig + ">" + colSplit[k] + "</th>\n";
+          res += "<th" + alig + ">" + escapeHtml(colSplit[k]) + "</th>\n";
         } else {
-          res += "<td" + alig + ">" + colSplit[k] + "</td>\n";
+          res += "<td" + alig + ">" + escapeHtml(colSplit[k]) + "</td>\n";
         }
       }
       res += "</tr>\n";

@@ -49,6 +49,9 @@ document.addEventListener("DOMContentLoaded", function() {
   initTabFunctionality();
   initSettings();
   initLoadFile();	
+  initPageButtons();
+  initPairFields();
+  initSettingFields();
   var clData = localStorage.getItem("P3M_ALL_DATA");
   if (clData === null) {
     primerData = [];
@@ -58,11 +61,69 @@ document.addEventListener("DOMContentLoaded", function() {
   updateList();
 });
 
+function initPageButtons() {
+  addClickListener('P3M_ACTION_SAVE_JSON', saveFileJson);
+  addClickListener('P3M_ACTION_SAVE_RDML', saveFileRdml);
+  addClickListener('P3M_ACTION_EXPORT_FASTA', saveFileFasta);
+  addClickListener('P3M_ACTION_MOVE_UP', movePairUp);
+  addClickListener('P3M_ACTION_MOVE_DOWN', movePairDown);
+  addClickListener('P3M_ACTION_CHECK_PRIMERS', checkPrimersP3P);
+  addClickListener('P3M_ACTION_BLAST_PRIMERS', blastPrimersNcbi);
+  addClickListener('P3M_ACTION_DELETE_PAIR', deletePair);
+  addClickListener('P3M_SELECT', changeOrderSelection);
+  addClickListener('P3M_ACTION_RESET_SETTINGS', resetSettings);
+  addClickListener('P3M_ACTION_DELETE_ALL', clearLocalStorage);
+}
+
+function addClickListener(elemId, func) {
+  var elem = document.getElementById(elemId);
+  if (elem !== null) {
+    elem.addEventListener('click', function () {
+      func();
+    });
+  }
+}
+
+// The fields below the list edit one field of the shown primer pair
+function initPairFields() {
+  addPairFieldListener('P3M_NAME', 'id');
+  addPairFieldListener('P3M_DESCRIPTION', 'description');
+  addPairFieldListener('P3M_LEFT_SEQUENCE', 'forwardPrimer');
+  addPairFieldListener('P3M_INTERNAL_SEQUENCE', 'probe1');
+  addPairFieldListener('P3M_RIGHT_SEQUENCE', 'reversePrimer');
+  addPairFieldListener('P3M_AMPLICON', 'amplicon');
+}
+
+function addPairFieldListener(elemId, field) {
+  var elem = document.getElementById(elemId);
+  if (elem !== null) {
+    elem.addEventListener('change', function () {
+      changeSelectedPair(elemId, field);
+    });
+  }
+}
+
+function initSettingFields() {
+  addSettingListener('P3P_RDML_VERSION');
+  addSettingListener('P3P_PRIMER_NAME_ACRONYM_LEFT');
+  addSettingListener('P3P_PRIMER_NAME_ACRONYM_INTERNAL');
+  addSettingListener('P3P_PRIMER_NAME_ACRONYM_RIGHT');
+  addSettingListener('P3P_PRIMER_NAME_ACRONYM_SPACER');
+}
+
+function addSettingListener(elemId) {
+  var elem = document.getElementById(elemId);
+  if (elem !== null) {
+    elem.addEventListener('change', function () {
+      changeSettings(elem);
+    });
+  }
+}
+
 function saveToLocalStorage() {
   localStorage.setItem("P3M_ALL_DATA", JSON.stringify(primerData));
 }
 
-window.clearLocalStorage = clearLocalStorage;
 function clearLocalStorage() {
   localStorage.clear();
   primerData = [];
@@ -71,7 +132,6 @@ function clearLocalStorage() {
   browseTabFunctionality('P3P_TAB_MAIN');
 }
 
-window.movePairUp = movePairUp;
 function movePairUp() {
   if (showPrimer > 0) {
     var ele = primerData[showPrimer - 1];
@@ -83,7 +143,6 @@ function movePairUp() {
   }
 }
 
-window.movePairDown = movePairDown;
 function movePairDown() {
   if (showPrimer < primerData.length - 1) {
     var ele = primerData[showPrimer + 1];
@@ -95,7 +154,6 @@ function movePairDown() {
   }
 }
 
-window.deletePair = deletePair;
 function deletePair() {
   if (primerData.length > 0) {
     primerData.splice(showPrimer, 1);
@@ -147,6 +205,18 @@ function del_message(level) {
   }
   refresh_message(level);
 }
+// Text for HTML that is built as a string and written with innerHTML: the
+// characters that HTML reads as markup become entities
+function escapeHtml(text) {
+  var ret = String(text);
+  ret = ret.replace(/&/g, "&amp;");
+  ret = ret.replace(/</g, "&lt;");
+  ret = ret.replace(/>/g, "&gt;");
+  ret = ret.replace(/"/g, "&quot;");
+  ret = ret.replace(/'/g, "&#39;");
+  return ret;
+}
+
 function add_message(level,message) {
   var arr = null;
   if (level == "err") {
@@ -192,7 +262,7 @@ function refresh_message(level) {
   } else {
     var txt = "";
     for (var i = 0; i < arr.length; i++) {
-      txt += arr[i] + "<br />";
+      txt += escapeHtml(arr[i]) + "<br />";
     }
     box.innerHTML = txt;
     el.style.display="inline";
@@ -261,7 +331,6 @@ function initSettings() {
   getSettings("P3P_PRIMER_NAME_ACRONYM_SPACER");
 }
 
-window.resetSettings = resetSettings;
 function resetSettings(elem) {
   setSettings("P3P_RDML_VERSION", sett["P3P_RDML_VERSION"]);
   setSettings("P3P_PRIMER_NAME_ACRONYM_INTERNAL", sett["P3P_PRIMER_NAME_ACRONYM_INTERNAL"]);
@@ -283,12 +352,10 @@ function setSettings(tag, value) {
   localStorage.setItem(tag, value);
 }
 
-window.changeSettings = changeSettings;
 function changeSettings(elem) {
   localStorage.setItem(elem.id, getHtmlTagValue(elem.id))
 }
 
-window.checkPrimersP3P = checkPrimersP3P;
 function checkPrimersP3P() {
   var form = document.createElement("form");
   form.setAttribute("method", "post");
@@ -314,7 +381,6 @@ function checkPrimersP3P() {
   form.submit();
 }
 
-window.blastPrimersNcbi = blastPrimersNcbi;
 function blastPrimersNcbi() {
   var name = getHtmlTagValue("P3M_NAME");
   var acSpace = getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_SPACER");
@@ -389,7 +455,7 @@ function blastPrimersNcbi() {
 
 
 function updateList() {
-  var retHTML  = '<table style="border: 0; width: 100%; empty-cells: show; table-layout: fixed;">\n';
+  var retHTML  = '<table id="P3M_LIST_TABLE" style="border: 0; width: 100%; empty-cells: show; table-layout: fixed;">\n';
   retHTML += '  <colgroup>\n';
   retHTML += '    <col width="3%">\n';
   retHTML += '    <col width="22%">\n';
@@ -407,7 +473,7 @@ function updateList() {
 
   for (var i = 0 ; i < primerData.length ; i++) {
     retHTML += '  <tr>\n';
-    retHTML += '    <td><input onchange="changeSelectedBox(' + i + ',this);"';
+    retHTML += '    <td><input data-p3m-select="' + i + '" ';
     if (primerData[i].hasOwnProperty('selected') &&
         (primerData[i]['selected'] == "1")) {
       retHTML += "checked=\"checked\" ";
@@ -420,13 +486,18 @@ function updateList() {
     retHTML += '  </tr>\n';
   }
   retHTML += '</table>\n';
-  window.frames['P3M_LIST'].document.body.innerHTML = retHTML;
+  var listDoc = window.frames['P3M_LIST'].document;
+  listDoc.body.innerHTML = retHTML;
+  // The table is new each time: its listeners go with it
+  var table = listDoc.getElementById('P3M_LIST_TABLE');
+  table.addEventListener('click', listTableClick);
+  table.addEventListener('change', listTableChange);
   updateOrderList();
   updateSelectedPrimer();	
 }
 
 function makeCell(count,tag) {
-  var retHTML = '    <td onclick="setActivePrimer(' + count + ');">'
+  var retHTML = '    <td data-p3m-show="' + count + '">'
   if (primerData[count].hasOwnProperty(tag)) {
     retHTML += encodeForXml(primerData[count][tag]);
   }
@@ -434,13 +505,27 @@ function makeCell(count,tag) {
   return retHTML;
 }
 
-window.frames['P3M_LIST'].setActivePrimer = setActivePrimer;
+// A click on a cell of the list shows that primer pair below the list
+function listTableClick(event) {
+  var cell = event.target.closest('td[data-p3m-show]');
+  if (cell !== null) {
+    setActivePrimer(parseInt(cell.getAttribute('data-p3m-show')));
+  }
+}
+
+// The checkbox of a row adds the pair to the order list or removes it
+function listTableChange(event) {
+  var row = event.target.getAttribute('data-p3m-select');
+  if (row !== null) {
+    changeSelectedBox(parseInt(row), event.target);
+  }
+}
+
 function setActivePrimer(count) {
   showPrimer = count;
   updateSelectedPrimer();
 }
 
-window.frames['P3M_LIST'].changeSelectedBox = changeSelectedBox;
 function changeSelectedBox(count, elem) {
   if (primerData[count].hasOwnProperty('selected')) {
     if (elem.checked) {
@@ -453,7 +538,6 @@ function changeSelectedBox(count, elem) {
   saveToLocalStorage();
 }
 
-window.changeOrderSelection = changeOrderSelection;
 function changeOrderSelection() {
   if (document.getElementById('P3M_SELECT').checked) {
     primerData[showPrimer]['selected'] = "1";
@@ -464,7 +548,6 @@ function changeOrderSelection() {
   saveToLocalStorage();
 }
 
-window.changeSelectedPair = changeSelectedPair;
 function changeSelectedPair(elem, id) {
   var value = getHtmlTagValue(elem);
   if (value !== null) {
@@ -831,12 +914,10 @@ function getDateToday(sep) {
   return yyyy  + sep + mm + sep + dd;
 }
 
-window.saveFileJson = saveFileJson;
 function saveFileJson() {
   saveFile("Primer_Library_" + getDateToday('_') + ".json", JSON.stringify(primerData), "application/json");
 }
 
-window.saveFileFasta = saveFileFasta;
 function saveFileFasta() {
   var ret = "";
   for (var i = 0 ; i < primerData.length ; i++) {
@@ -876,7 +957,6 @@ function saveFileFasta() {
   saveFile("Primer_Library_" + getDateToday('_') + ".fa", ret, "text/plain");
 }
 
-window.saveFileRdml = saveFileRdml;
 function saveFileRdml() {
   var ret = "<rdml version='"
   ret += getHtmlTagValue("P3P_RDML_VERSION");
