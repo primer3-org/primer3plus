@@ -46,15 +46,15 @@ npm run build   # writes client/dist; needs client/.env.production (gitignored)
 
 There are no automated tests, linters or CI. Two aids for manual testing:
 
-- `test-form.html` sends a GET to `/api/v1/upload`. For local testing, switch its `action` to the commented-out localhost URL.
+- `test-form.html` sends a GET to `http://localhost:3300/api/v1/upload` on the local server. The public servers are commented out; switch to them only on purpose.
 - `data/1f/` holds tracked Genome Browser fixtures; the rest of `data/` is gitignored. With both servers running, open `http://localhost:1234/index.html?UUID=1ffef36d-b802-448b-aebe-737c4c7eff10` (FSTL1, minus strand) or the same URL ending in `...eff11` (BIRC5, plus strand). The matching `*_link.txt` file lists the sequence each Genome Browser button should load.
 
 To test the server without a browser, import it and use Flask's test client:
 
 - Point the data and log folders at a temporary directory, as in the example below.
-- Stop Python from writing `server/__pycache__/`, which is not gitignored.
+- Stop Python from writing `server/__pycache__/` (`sys.dont_write_bytecode = True`, `python3 -B`). It is gitignored, but tests should not leave it behind.
 - The external programs are looked up on `PATH` for every request, so small stub scripts with the same names can stand in for them.
-- `/statistics` is the exception to the temporary folders: it runs `logSum.py`, which always reads and writes the repository's `log/` folder.
+- `/statistics` summarizes the log of `LOG_FOLDER` at most every `LOG_SUM_INTERVAL` seconds per process. Set `server.lastLogSum = 0.0` to force a new summary.
 
 ```python
 import os, sys, tempfile
@@ -110,7 +110,7 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
 
 ### Server (`server/server.py`)
 
-- **Run files:** all routes live under `/api/v1/`. Each run gets a uuid4 and writes its files to `data/<first 2 chars of uuid>/<prefix>_<uuid>_*`. The prefix is `p3p_` for Primer3, `prf_` for Prefold and `a3p_` for Amplicon3.
+- **Run files:** all routes live under `/api/v1/`. Each run gets a uuid4 and writes its files to `data/<first 2 chars of uuid>/<prefix>_<uuid>_*`. The prefix is `p3p_` for Primer3, `prf_` for Prefold and `a3p_` for Amplicon3. The routes create the folder with `os.makedirs(..., exist_ok=True)`: two requests whose uuids start alike may create it at the same time.
 - **Responses:**
   - Success is `{"outfile": "<Boulder-IO text>"}`. The server appends its own tags, such as `P3P_UUID`, `P3P_ERROR` and `P3P_GB_FILE`.
   - **Refused input** (over a limit, unknown library, a value that is no number) is answered by `inputError()`: HTTP 200 with `{"outfile": "P3P_ERROR=…"}` and no `P3P_UUID`. No program runs, and the page shows the message in its message area. Use it for every new check of user input.
@@ -132,6 +132,7 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
 - **Prefold and Amplicon3 input:**
   - Prefold folds only an included region that lies in the sequence and is at least 20 bp long; otherwise it answers `PREFOLD_REGION_ERROR`.
   - For Amplicon3 an empty `SEQUENCE_MELTINGTEMP` means not set. The melting curve covers 60 to 100 °C. Without a melting point in that range `amplicon3_core` leaves out `AMPLICON_MELTPOINTS`, and the page says "none between 60°C and 100°C".
+  - Amplicon3 sequences must be 36 bp to `MAX_TEMPLATE_LENGTH` (100,000 bp) long. `amplicon3_core` gets the sequence as one command-line argument, and Linux refuses arguments over 128 KiB. `runAmplicon3()` in the client checks the same limits; keep both in sync.
   - `cleanSequence()` cleans their sequences like `cleanSeq()` in the client (see "Sequence box").
 - **UUID hand-off:**
   - `/upload` accepts GET or POST from outside sites such as the UCSC Genome Browser. It saves the tags it receives to `p3p_<uuid>_upload.txt` and redirects to `$URL_INDEX?UUID=<uuid>`. `URL_INDEX` defaults to `http://localhost:1234/index.html`.
@@ -140,9 +141,10 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
   - Prefold uses the same route: it writes `p3p_<uuid>_upload.txt`, and its "Send to Primer3Plus" button opens `index.html?UUID=…`.
   - Links to results reuse the UUID. The page calls them "valid 3 days", but no cleanup script is in this repo.
 - **Usage logging:**
-  - `logData()` appends one TSV row per event to `log/p3_runs_YYYY_MM.log`. `log/README.md` lists the columns. The client IP comes from nginx's `X-Real-IP` header and is anonymized.
+  - `logData()` appends one TSV row per event to `log/p3_runs_YYYY_MM.log`. `log/README.md` lists the columns. The client IP comes from nginx's `X-Real-IP` header and is anonymized (`logAddress()`; empty if the header holds no single IP address). Logging never makes a request fail: `logData()` creates the log folder itself and sends any error to the server log (`app.logger`).
   - `logSum.py [monthsBack]` writes monthly `.sum` files. `/statistics` adds these up, and `joinSumFiles.py` merges them into `log/joinSum.out`.
-  - `/statistics` runs `python3 logSum.py` relative to the current directory. The summaries therefore only refresh when the server was started from inside `server/`.
+  - `/statistics` calls `logSum.sumLogs()` in the server process for `LOG_FOLDER` (`refreshLogSummary()`), at most every `LOG_SUM_INTERVAL` (300 s) per process; an error only goes to the server log. `sumLogs()` writes a temporary file and renames it, so readers never see half a `.sum` file. On the command line `logSum.py` uses the repository's `log/` folder, the default `LOG_FOLDER`.
+  - The server only refreshes the current month. The previous month needs one more summary after it has ended: README.md describes a monthly cronjob `logSum.py 1` on the 2nd of the month (the log counts months in UTC).
 - **Deployment:** `server/localconda/Makefile` sets up a Miniconda environment with gunicorn, flask and flask_cors. The production start script `server/run.sh` is gitignored. `server/gunicorn.conf.py` sets gunicorn's worker timeout to 90 s, above `KILLTIME`. Gunicorn only reads it when started from inside `server/` or given `-c`.
 
 ### Genome Browser round trip
@@ -188,16 +190,16 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
 ### Client (`client/src/`)
 
 - **Pages in the build:** Parcel's only entry point is `index.html`. Parcel finds the other pages by following `<a href>` links, most of them on `primer3plusPackage.html`. A new page must be linked from an existing page, or it is left out of the build.
-- **Build-time variables:** Parcel fills in `process.env.API_URL`, `HELP_LINK_URL` and `INDEX_LINK_URL` from `.env.development` or `.env.production`. `primer3manager.js` does not use them; it hard-codes its upload URL.
+- **Build-time variables:** Parcel fills in `process.env.API_URL`, `HELP_LINK_URL` and `INDEX_LINK_URL` from `.env.development` or `.env.production`. `primer3manager.js` uses `API_URL` as well: "Check Primer at Primer3Plus" sends to `API_URL + "/upload"` of the same installation. Its `HELP_LINK_URL` is not used yet. Like `primer3plus.js` it runs with `debugMode = 0`.
 - **Which script runs on which page:**
   - `primer3plus.js` serves `index.html`, `amplicon3plus.html`, `primer3prefold.html`, `primer3compareFiles.html` and `primer3plusAbout.html`. Each `init*()` function looks up its elements by id and does nothing if they are absent. Code in this file must therefore handle elements that don't exist on the current page. For example, the debug fields `P3P_DEBUG_TXT_INPUT`/`_OUTPUT` are missing on `primer3compareFiles.html` and `primer3plusAbout.html`.
-  - `primer3manager.js` stands alone. It keeps its primer list in `localStorage` under the key `P3M_ALL_DATA`, which `uploadToPrimer3Manager()` on the main page fills. Every entry that comes in passes through `cleanPrimerList()`: the stored list at start (`readStoredPrimers()`, which also writes the repaired list back) and every JSON, FASTA or RDML import (`addLoadedEntries()`). Afterwards an entry has exactly the fields in `P3M_ENTRY_FIELDS`, all of them text, and `selected` is `"1"` or `"0"`. Entries without a primer sequence are left out with a warning; entries without a name get the first free name `Unnamed_<n>`. Code that reads `primerData` relies on this, so a new field goes into `P3M_ENTRY_FIELDS`. The JSON import accepts any file that starts with `[`. It renders the list as the table `P3M_LIST_TABLE` inside the iframe `P3M_LIST`, with values escaped by `encodeForXml()`. `updateList()` rewrites the table and attaches its listeners every time: cells with `data-p3m-show` show that entry, checkboxes with `data-p3m-select` change the selection. `initPageButtons()`, `initPairFields()` and `initSettingFields()` connect the rest of the page. It exports FASTA, JSON and RDML.
+  - `primer3manager.js` stands alone. It keeps its primer list in `localStorage` under the key `P3M_ALL_DATA`, which `uploadToPrimer3Manager()` on the main page fills. Every entry that comes in passes through `cleanPrimerList()`: the stored list at start (`readStoredPrimers()`, which also writes the repaired list back) and every JSON, FASTA or RDML import (`addLoadedEntries()`). Afterwards an entry has exactly the fields in `P3M_ENTRY_FIELDS`, all of them text, and `selected` is `"1"` or `"0"`. Entries without a primer sequence are left out with a warning; entries without a name get the first free name `Unnamed_<n>`. Code that reads `primerData` relies on this, so a new field goes into `P3M_ENTRY_FIELDS`. The JSON import accepts any file that starts with `[`. When another window changes `P3M_ALL_DATA` (the main page or a second manager window), the `storage` event makes the manager read the list again (`initStorageListener()`), so that its next change does not overwrite the new list with the old one. It renders the list as the table `P3M_LIST_TABLE` inside the iframe `P3M_LIST`, with values escaped by `encodeForXml()`. `updateList()` rewrites the table and attaches its listeners every time: cells with `data-p3m-show` show that entry, checkboxes with `data-p3m-select` change the selection. `initPageButtons()`, `initPairFields()` and `initSettingFields()` connect the rest of the page. It exports FASTA, JSON and RDML. The RDML export (`saveFileRdml()`) follows the schemas of versions 1.0 to 1.4: from 1.1 on it writes one placeholder dye `unknown` with a `dyeId` in every target, the sequences come in schema order (forward, reverse, probe, amplicon), and `uniqueTargetIds()` makes target ids unique with `_2`, `_3`, ... The schemas are not in this repository.
   - `primer3statistics.js` serves the statistics page.
 - **The scripts load as ES modules** (`<script type="module">`). The code runs in strict mode, so assigning to an undeclared variable throws an error.
 - **No inline handlers or scripts.** Neither the pages nor HTML built in JS contain `on…=` attributes or inline `<script>`, so a Content-Security-Policy with `script-src 'self'` stays possible. The notice for browsers without JavaScript is a `<noscript>` block.
   - Give a new button or field an id and attach its listener with `addEventListener`, usually in an `init*()` function.
   - In HTML built as a string, use the `data-` attributes of the listeners described under "Rendering results" and in the manager entry above.
-- **Shared helpers are copied, not imported.** Each script has its own copy of the message, tab and tag-value functions, `escapeHtml()` and `saveFile`. When changing one, change every copy.
+- **Shared helpers are copied, not imported.** Each script has its own copy of the message, tab and tag-value functions, `escapeHtml()` and `saveFile`. `reverseComplement()` exists in `primer3manager.js` and, unused, in `primer3plus.js`: it turns ambiguity codes into their complementary code, so the length stays. When changing one, change every copy.
 - **Bundled libraries:** axios (`static/libs/axios-0.27.0.min.js`) loads as a classic script and provides a global `axios`. `static/js/jszip.js` is loaded with `require` by the manager. Neither comes from npm.
 - **Tasks:** `PRIMER_TASK` drives the main page.
   - `showTaskSelection()` shows the description element `P3P_EXPLAIN_TASK_<TASK>` and calls `setTaskSelection()` to show or hide the region and primer inputs.
@@ -207,6 +209,7 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
   - The template may contain region markers: `<…>` excluded, `[…]` target, `{…}` included, and `-` for an overlap junction. `readRegionsfromSeq()` turns them into the region fields.
   - `getHtmlTagValue()` returns every other textarea, such as `SEQUENCE_QUALITY`, with runs of whitespace turned into single spaces: a Boulder-IO value must stay on one line.
   - `getHtmlTagValue("SEQUENCE_TEMPLATE")` returns `cleanSeq()` of the box: `convertIupacBases()` turns ambiguity codes into N and U into T, then everything but `ACGTNacgtn` (markers, numbers, spaces) is dropped. `isSeqBase()` says which characters count as bases. `cleanSequence()` in `server.py` does the same for Prefold and Amplicon3; keep both in sync.
+  - The given primers (`SEQUENCE_PRIMER`, `SEQUENCE_INTERNAL_OLIGO`, `SEQUENCE_PRIMER_REVCOMP`, listed in `PRIMER_INPUT_NAMES`) get `convertIupacBases()` as well: in `getHtmlTagValue()`, in `setHtmlTagValue()` and when the user changes the field (`checkPrimerBases()`). The message (`notePrimerBases()`) also says when `PRIMER_MAX_NS_ACCEPTED` is lower than the primer's number of N. `loadP3File()` reports changed bases of template and primers for sequence and complete files and for uploads. Primer3 searches a given primer character by character in the template, and N matches only N. A primer with N is therefore found without a template or in a template with N at the same places (the "Full Amplicon" from the manager), but not in a template with real bases there.
   - Positions count from `SEQUENCE_FIRST_BASE_INDEX` if it is set, otherwise from `PRIMER_FIRST_BASE_INDEX`, as `p3_get_first_base_index()` does in Primer3. In the client `formFirstBase()` reads this for the form and `resultFirstBase(res)` for a result (falling back to the form); on the server `readFirstBaseIndex()` (BED track) and `runprefold` do it.
   - `SEQUENCE_FIRST_BASE_INDEX` is one of the `SEQUENCE_POSITION_TAGS`, so it travels with sequence files. `loadP3File()` empties it for every file with `SEQUENCE_TEMPLATE`. Older files with a `PRIMER_FIRST_BASE_INDEX` other than 0 or 1 are converted by `convertOldFirstBaseIndex()`.
   - `addSelDecoToSeq()` places each marker exactly once, before the base with the matching number.

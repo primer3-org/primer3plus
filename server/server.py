@@ -28,6 +28,7 @@ import resource
 import argparse
 import json
 import datetime
+import time
 from urllib.parse import urlsplit
 from subprocess import call, Popen, PIPE
 from flask import Flask, send_file, flash, send_from_directory, request, redirect, url_for, jsonify
@@ -35,6 +36,7 @@ from flask_cors import CORS
 from werkzeug.utils import secure_filename
 from werkzeug.exceptions import HTTPException
 from ipaddress import ip_address
+import logSum  # server/ is on sys.path, like for this module
 
 P3PWS = os.path.dirname(os.path.abspath(__file__))
 
@@ -50,10 +52,11 @@ app.config['BASEURL'] = os.environ.get('URL_INDEX', 'http://localhost:1234/index
 KILLTIME = 60 # time in seconds till Primer3 is killed! Keep gunicorn's timeout (gunicorn.conf.py) above it.
 LOGP3RUNS = True  # log the primer3 runs
 LOGIPANONYM = True  # anonymize the ip address in log files
+LOG_SUM_INTERVAL = 300  # seconds: /statistics summarizes the usage log at most this often
 
 # Limits for one Primer3 run (runprimer3). The browser checks the same
 # limits in checkPrimer3Input() in primer3plus.js.
-MAX_TEMPLATE_LENGTH = 100000  # longest SEQUENCE_TEMPLATE in bp
+MAX_TEMPLATE_LENGTH = 100000  # longest SEQUENCE_TEMPLATE in bp (Primer3 and Amplicon3)
 MAX_NUM_RETURN = 100          # most primer pairs a run may return (PRIMER_NUM_RETURN)
 P3_MEMORY_LIMIT_MB = 250      # address space of primer3_core; 100,000 bp need about 200 MB
 
@@ -123,33 +126,52 @@ def p3_count(data, tag):
 
 
 def logData(pProg, pKey, pValue, uuid):
+    """Appends one row to the usage log (columns see log/README.md). Logging
+    must never make a request fail: an error only goes to the server log."""
     if not LOGP3RUNS:
         return
+    try:
+        writeLogLine(pProg, pKey, pValue, uuid)
+    except Exception:
+        app.logger.exception("Could not write the usage log")
 
+
+def writeLogLine(pProg, pKey, pValue, uuid):
     runTime = datetime.datetime.now(datetime.timezone.utc)
     addLine = runTime.strftime("%Y-%m-%dT%H:%M:%S")
     addLine += "\t" + pProg + "\t" + pKey + "\t" + pValue + "\t" + uuid + "\t"
-    # Add to nginx config in the location section:
-    # proxy_set_header X-Real-IP $remote_addr;
-    if 'X-Real-IP' in request.headers:
-        if LOGIPANONYM:
-            ip_bit = ip_address(request.headers.get('X-Real-IP')).packed
-            mod_ip = bytearray(ip_bit)
-            if len(ip_bit) == 4:
-                mod_ip[3] = 0
-            if len(ip_bit) == 16:
-                for count_ip in range(6, len(mod_ip)):
-                    mod_ip[count_ip] = 0
-            addLine += str(ip_address(bytes(mod_ip)))
-        else:
-            addLine += request.headers.get('X-Real-IP')
+    addLine += logAddress()
     addLine += "\t\t"
     if 'User-Agent' in request.headers:
         addLine += request.headers.get('User-Agent').replace("\t", " ")
     addLine += "\n"
+    os.makedirs(app.config['LOG_FOLDER'], exist_ok=True)
     statFile = os.path.join(app.config['LOG_FOLDER'], "p3_runs_" + runTime.strftime("%Y_%m") + ".log")
     with open(statFile, "a") as stat:
         stat.write(addLine)
+
+
+def logAddress():
+    """The client address for the usage log, anonymized if LOGIPANONYM is set.
+    It comes from nginx; add to the location section of its config:
+    proxy_set_header X-Real-IP $remote_addr;
+    Empty if the header is missing or holds no single IP address, for example
+    "unknown" or a list "1.2.3.4, 5.6.7.8"."""
+    if 'X-Real-IP' not in request.headers:
+        return ""
+    try:
+        address = ip_address(request.headers.get('X-Real-IP').strip())
+    except ValueError:
+        return ""
+    if not LOGIPANONYM:
+        return str(address)
+    mod_ip = bytearray(address.packed)
+    if len(mod_ip) == 4:
+        mod_ip[3] = 0
+    if len(mod_ip) == 16:
+        for count_ip in range(6, len(mod_ip)):
+            mod_ip[count_ip] = 0
+    return str(ip_address(bytes(mod_ip)))
 
 
 def allowed_file(filename):
@@ -535,27 +557,31 @@ def p3_watchdog(proc, stat):
     stat['timeout'] = True
     proc.kill()
 
+# Time of the last summary of the usage log in this process
+lastLogSum = 0.0
+logSumLock = threading.Lock()
+
+
+def refreshLogSummary():
+    """Summarizes the usage log of the current month in LOG_FOLDER into its
+    .sum file, at most every LOG_SUM_INTERVAL seconds. Runs in the server
+    process: no program to find, and repeated calls cause no load. An error
+    only goes to the server log; /statistics then shows the older summary."""
+    global lastLogSum
+    with logSumLock:
+        if time.time() - lastLogSum < LOG_SUM_INTERVAL:
+            return
+        lastLogSum = time.time()
+    try:
+        logSum.sumLogs(app.config['LOG_FOLDER'], "p3_runs_", 0, True)
+    except Exception:
+        app.logger.exception("Could not summarize the usage log")
+
+
 @app.route('/api/v1/statistics', methods=['POST'])
 def runstatistics():
     if request.method == 'POST':
-        try:
-            log_args = ['python3', 'logSum.py']
-            #  print('\nCall: ' + " ".join(p3_args) + "\n")
-            #  print('\nInput: ' + infile + "\n")
-            stat = {'timeout':False}
-            proc = subprocess.Popen(log_args)
-            timer = threading.Timer(KILLTIME, p3_watchdog, (proc, stat))
-            timer.start()
-            proc.wait()
-            timer.cancel()
-            if stat['timeout'] and not proc.returncode == 100:
-                return jsonify(errors = [{"title": "Error: Statistics calculation was teminated due to long runtime of more than " + str(KILLTIME)  + " seconds!"}]), 400
-        except OSError as e:
-            if e.errno == errno.ENOENT:
-                return jsonify(errors = [{"title": "Binary ./logSum.py not found!"}]), 400
-            else:
-                return jsonify(errors = [{"title": "OSError " + str(e.errno)  + " running binary ./logSum.py!"}]), 400
-
+        refreshLogSummary()
         report = [[0, "Date", "xxxxx", "xxxxx"],
                   [1, "Load Settings", "Primer3Plus", "Load_Default_Settings"],
                   [2, "Primer3 + runs", "Primer3Plus", "Primer3_Pick_Success"],
@@ -568,7 +594,9 @@ def runstatistics():
         for col in report:
             pLook[col[2] + "_" + col[3]] = col[0]
         rawData = ""
-        logFiles = [f for f in os.listdir(app.config['LOG_FOLDER']) if os.path.isfile(os.path.join(app.config['LOG_FOLDER'], f))]
+        logFiles = []
+        if os.path.isdir(app.config['LOG_FOLDER']):
+            logFiles = [f for f in os.listdir(app.config['LOG_FOLDER']) if os.path.isfile(os.path.join(app.config['LOG_FOLDER'], f))]
         for fil in logFiles:
             if not fil.startswith("p3_runs_"):
                 continue
@@ -634,10 +662,9 @@ def runp3():
 
         # Get subfolder
         sf = os.path.join(app.config['UPLOAD_FOLDER'], uuidstr[0:2])
-        if not os.path.exists(sf):
-            os.makedirs(sf)
-        if not os.path.exists(app.config['LOG_FOLDER']):
-            os.makedirs(app.config['LOG_FOLDER'])
+        # exist_ok: another request may create the folder at the same time.
+        # logData() creates the log folder itself.
+        os.makedirs(sf, exist_ok=True)
 
         # Experiment
         if 'P3_INPUT_FILE' in request.form.keys():
@@ -729,10 +756,9 @@ def runprefold():
 
         # Get subfolder
         sf = os.path.join(app.config['UPLOAD_FOLDER'], uuidstr[0:2])
-        if not os.path.exists(sf):
-            os.makedirs(sf)
-        if not os.path.exists(app.config['LOG_FOLDER']):
-            os.makedirs(app.config['LOG_FOLDER'])
+        # exist_ok: another request may create the folder at the same time.
+        # logData() creates the log folder itself.
+        os.makedirs(sf, exist_ok=True)
 
         # Experiment
         data = ""
@@ -944,10 +970,9 @@ def runa3():
 
         # Get subfolder
         sf = os.path.join(app.config['UPLOAD_FOLDER'], uuidstr[0:2])
-        if not os.path.exists(sf):
-            os.makedirs(sf)
-        if not os.path.exists(app.config['LOG_FOLDER']):
-            os.makedirs(app.config['LOG_FOLDER'])
+        # exist_ok: another request may create the folder at the same time.
+        # logData() creates the log folder itself.
+        os.makedirs(sf, exist_ok=True)
 
         # Experiment
         data = ""
@@ -1014,6 +1039,12 @@ def runa3():
                     # also refuse values that are no number (None, nan).
                     if len(dat_seq) < 36:
                         return inputError("Sequence too short (< 36 bp).")
+
+                    # The sequence goes to amplicon3_core as one argument,
+                    # and Linux refuses arguments over 128 KiB
+                    if len(dat_seq) > MAX_TEMPLATE_LENGTH:
+                        return inputError("Sequence too long (" + "{:,}".format(len(dat_seq)) + " bp > " +
+                                          "{:,}".format(MAX_TEMPLATE_LENGTH) + " bp).")
 
                     if dat_mv is None or not (1.0 <= dat_mv <= 1000.0):
                         return inputError("Monovalent ions conc. must be 1.0 - 1000.0.")
@@ -1098,7 +1129,7 @@ def runa3():
                         if e.errno == errno.ENOENT:
                             return jsonify(errors = [{"title": "Amplicon3 Binary not found!"}]), 400
                         else:
-                            return jsonify(errors = [{"title": "OSError " + str(e.errno)  + " running binary ./hybrid-ss-min!"}]), 400
+                            return jsonify(errors = [{"title": "OSError " + str(e.errno)  + " running binary amplicon3_core!"}]), 400
             if not stat['timeout']:
                 a3err = a3ExitMessage(proc.returncode, errfile)
                 if a3err != "":
@@ -1123,8 +1154,8 @@ def uploadData():
 
         # Get subfolder
         sf = os.path.join(app.config['UPLOAD_FOLDER'], uuidstr[0:2])
-        if not os.path.exists(sf):
-            os.makedirs(sf)
+        # exist_ok: another request may create the folder at the same time
+        os.makedirs(sf, exist_ok=True)
 
         # Write Data to File
         upfile = os.path.join(sf, "p3p_" + uuidstr + "_upload.txt")

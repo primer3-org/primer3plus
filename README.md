@@ -61,17 +61,29 @@ server with gunicorn behind nginx:
   must stay above 60 seconds.
 - nginx can send a Content-Security-Policy for the pages. They contain no
   inline scripts, so the browser can refuse any script that was smuggled into
-  a page. Replace `https://api.example.org` with the address of the API
+  a page. Replace both `https://api.example.org` with the address of the API
   (`API_URL` in `client/.env.production`, without the path):
 
   ```
-  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.example.org; form-action 'self' https://gear.embl.de https://blast.ncbi.nlm.nih.gov; frame-ancestors 'self'; base-uri 'self'; object-src 'none'" always;
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.example.org; form-action 'self' https://api.example.org https://blast.ncbi.nlm.nih.gov; frame-ancestors 'self'; base-uri 'self'; object-src 'none'" always;
   ```
 
   `form-action` lists where Primer3Manager sends primers ("Check Primer at
   Primer3Plus" and "BLAST Primer at NCBI"). Check the built pages in a
   browser after adding the header: its console reports anything the policy
   blocks.
+- The statistics page shows the runs per month from summaries of the usage
+  log in `log/`. The server refreshes the summary of the current month at
+  most every five minutes. The previous month needs one more summary after it
+  has ended, otherwise its last days are missing. Add this line to the crontab
+  of the user that runs the server:
+
+  ```
+  15 3 2 * * python3 /PATH_TO_PRIMER3PLUS/primer3plus/server/logSum.py 1
+  ```
+
+  It runs on the 2nd of every month. The log counts months in UTC, and by the
+  2nd the previous month has ended in UTC in every time zone.
 
 Setup and run the client
 ------------------------

@@ -21,10 +21,13 @@
 import os
 import sys
 import datetime
+import tempfile
 
 P3PWS = os.path.dirname(os.path.abspath(__file__))
 P3LOG = os.path.join(P3PWS, "..", "log")
 
+# direct: the log folder. The server passes its LOG_FOLDER, the command line
+# uses the repository's log/ folder.
 def sumLogs(direct, fileKey, monthShift, writeFile):
     if monthShift > 12 or monthShift < 0:
         return
@@ -43,7 +46,7 @@ def sumLogs(direct, fileKey, monthShift, writeFile):
     else:
         timeStamp = str(year) + "_" + str(month)
         saveStamp = str(year) + "-" + str(month)
-    logFile = os.path.join(P3LOG, fileKey + timeStamp + ".log")
+    logFile = os.path.join(direct, fileKey + timeStamp + ".log")
     rawdata = ""
     try: 
         with open(logFile, "r") as res:
@@ -67,10 +70,15 @@ def sumLogs(direct, fileKey, monthShift, writeFile):
                 firstKey[curKey] = cells[1]
                 secondKey[curKey] = cells[2]
 
-    sumFile = os.path.join(P3LOG, fileKey + timeStamp + ".sum")
-    with open(sumFile, "w") as sum:
+    # Write a temporary file and rename it: whoever reads the .sum file at the
+    # same time sees the old or the new one, never half a file
+    sumFile = os.path.join(direct, fileKey + timeStamp + ".sum")
+    tmpHandle, tmpFile = tempfile.mkstemp(dir=direct, prefix=".sum_")
+    with os.fdopen(tmpHandle, "w") as sum:
         for curKey in finalData.keys():
             sum.write(saveStamp + "\t" + firstKey[curKey] + "\t" + secondKey[curKey] + "\t" + str(finalData[curKey]) + "\n")
+    os.chmod(tmpFile, 0o644)
+    os.replace(tmpFile, sumFile)
 
 
 if __name__ == '__main__':

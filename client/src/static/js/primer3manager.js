@@ -16,9 +16,13 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this Primer3Plus. If not, see <https://www.gnu.org/licenses/>.
 
-const HELP_LINK_URL = ""; //process.env.HELP_LINK_URL
+// Parcel fills these in from .env.development or .env.production, as in
+// primer3plus.js
+const API_URL = process.env.API_URL;
+const HELP_LINK_URL = process.env.HELP_LINK_URL;
 
-const uploadTargetP3P = "https://gear.embl.de/primer3plus/api/v1/upload";
+// "Check Primer at Primer3Plus" goes to the server of this installation
+const uploadTargetP3P = API_URL + "/upload";
 const uploadTargetNcbi = "https://blast.ncbi.nlm.nih.gov/Blast.cgi";
 
 var JSZip = require('./jszip');
@@ -42,7 +46,7 @@ var sett = {
   "P3P_PRIMER_NAME_ACRONYM_SPACER": "_"
 };
 
-var debugMode = 2;
+var debugMode = 0;
 
 document.addEventListener("DOMContentLoaded", function() {
   init_message_buttons();
@@ -54,7 +58,24 @@ document.addEventListener("DOMContentLoaded", function() {
   initSettingFields();
   primerData = readStoredPrimers();
   updateList();
+  initStorageListener();
 });
+
+// Another window changed the primer list: the main page sent primers, or a
+// second manager window changed it. Show the stored list, so that the next
+// change here does not overwrite it with the old one.
+function initStorageListener() {
+  window.addEventListener("storage", function(event) {
+    // key is null when another window cleared the whole localStorage
+    if ((event.key === "P3M_ALL_DATA") || (event.key === null)) {
+      primerData = readStoredPrimers();
+      if (showPrimer >= primerData.length) {
+        showPrimer = 0;
+      }
+      updateList();
+    }
+  });
+}
 
 function initPageButtons() {
   addClickListener('P3M_ACTION_SAVE_JSON', saveFileJson);
@@ -379,15 +400,16 @@ function checkPrimersP3P() {
 function blastPrimersNcbi() {
   var name = getHtmlTagValue("P3M_NAME");
   var acSpace = getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_SPACER");
+  // One FASTA record per primer: name line with ">", then the sequence
   var fasta = "";
   var fwSeq = getHtmlTagValue("P3M_LEFT_SEQUENCE");
   if (fwSeq.length > 2) {
-    fasta += name.replace(/\s/g, acSpace) + acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_LEFT");
+    fasta += ">" + name.replace(/\s/g, acSpace) + acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_LEFT");
     fasta += "\n" + fwSeq + "\n";
   }
   var rvSeq = getHtmlTagValue("P3M_RIGHT_SEQUENCE");
   if (rvSeq.length > 2) {
-    fasta += name.replace(/\s/g, acSpace) + acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_RIGHT");
+    fasta += ">" + name.replace(/\s/g, acSpace) + acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_RIGHT");
     fasta += "\n" + rvSeq + "\n";
   }
   var form = document.createElement("form");
@@ -985,8 +1007,11 @@ function loadRDMLContent(data) {
         if (currSet['forwardPrimer'] && amp.startsWith(currSet['forwardPrimer'])) {
           amp = amp.substring(currSet['forwardPrimer'].length);
         }
-        if (currSet['reversePrimer'] && amp.endsWith(reverseComplement(currSet['reversePrimer']))) {
-          amp = amp.substring(0, amp.length - currSet['reversePrimer'].length);
+        if (currSet['reversePrimer']) {
+          var revEnd = reverseComplement(currSet['reversePrimer']);
+          if (amp.endsWith(revEnd)) {
+            amp = amp.substring(0, amp.length - revEnd.length);
+          }
         }
         currSet['amplicon'] = amp;
       }
@@ -1090,10 +1115,41 @@ function saveFileFasta() {
   saveFile("Primer_Library_" + getDateToday('_') + ".fa", ret, "text/plain");
 }
 
+// The names of the targets in an RDML file. Target ids must be unique: a
+// name that was used before gets the first free ending _2, _3, ...
+function uniqueTargetIds() {
+  var allNames = new Set();
+  for (var i = 0; i < primerData.length; i++) {
+    allNames.add(primerData[i]['id']);
+  }
+  var written = new Set();
+  var targetIds = [];
+  for (var i = 0; i < primerData.length; i++) {
+    var name = primerData[i]['id'];
+    if (written.has(name)) {
+      var number = 2;
+      while (allNames.has(name + "_" + number) || written.has(name + "_" + number)) {
+        number++;
+      }
+      name = name + "_" + number;
+    }
+    written.add(name);
+    targetIds.push(name);
+  }
+  return targetIds;
+}
+
 function saveFileRdml() {
-  var ret = "<rdml version='"
-  ret += getHtmlTagValue("P3P_RDML_VERSION");
+  var version = getHtmlTagValue("P3P_RDML_VERSION");
+  // From RDML 1.1 on every target names its dye, and the dyes are listed
+  // before the targets. The manager knows no dyes: one placeholder for all.
+  var needsDye = (version != "1.0");
+  var ret = "<rdml version='" + encodeForXml(version);
   ret += "' xmlns:rdml='http://www.rdml.org' xmlns='http://www.rdml.org'>\n";
+  if (needsDye) {
+    ret += "<dye id='unknown'/>\n";
+  }
+  var targetIds = uniqueTargetIds();
   for (var i = 0 ; i < primerData.length ; i++) {
     var select = "";
     if (primerData[i].hasOwnProperty('selected') &&
@@ -1102,23 +1158,28 @@ function saveFileRdml() {
     }
     if (primerData[i].hasOwnProperty('id') &&
         (primerData[i]['id'] != "")) {
-      ret += "<target id='" + encodeForXml(primerData[i]['id']) + "'>\n";
+      ret += "<target id='" + encodeForXml(targetIds[i]) + "'>\n";
       if (primerData[i].hasOwnProperty('description') &&
           (primerData[i]['description'] != "")) {
         ret += "<description>" + encodeForXml(primerData[i]['description']) + select + "</description>\n";
       }
-      ret += "<type>toi</type>\n<sequences>\n";
+      ret += "<type>toi</type>\n";
+      if (needsDye) {
+        ret += "<dyeId id='unknown'/>\n";
+      }
+      // The schema fixes the order: forwardPrimer, reversePrimer, probe1, amplicon
+      ret += "<sequences>\n";
       if (primerData[i].hasOwnProperty('forwardPrimer') &&
           (primerData[i]['forwardPrimer'] != "")) {
         ret += "<forwardPrimer>\n<sequence>" + encodeForXml(primerData[i]['forwardPrimer']) + "</sequence>\n</forwardPrimer>\n";
       }
-      if (primerData[i].hasOwnProperty('probe1') &&
-          (primerData[i]['probe1'] != "")) {
-        ret += "<probe1>\n<sequence>" + encodeForXml(primerData[i]['probe1']) + "</sequence>\n</probe1>\n";
-      }
       if (primerData[i].hasOwnProperty('reversePrimer') &&
           (primerData[i]['reversePrimer'] != "")) {
         ret += "<reversePrimer>\n<sequence>" + encodeForXml(primerData[i]['reversePrimer']) + "</sequence>\n</reversePrimer>\n";
+      }
+      if (primerData[i].hasOwnProperty('probe1') &&
+          (primerData[i]['probe1'] != "")) {
+        ret += "<probe1>\n<sequence>" + encodeForXml(primerData[i]['probe1']) + "</sequence>\n</probe1>\n";
       }
       if (primerData[i].hasOwnProperty('amplicon') &&
           (primerData[i]['amplicon'] != "")) {
@@ -1164,32 +1225,37 @@ function decodeXml(txt) {
 }
 
 
-function reverseComplement(seq){
+// Complementary bases, including the ambiguity codes (IUPAC)
+const COMPLEMENT_BASES = {
+  "A": "T", "C": "G", "G": "C", "T": "A", "U": "A",
+  "R": "Y", "Y": "R", "S": "S", "W": "W", "K": "M", "M": "K",
+  "B": "V", "V": "B", "D": "H", "H": "D", "N": "N"
+};
+
+// Reverse complement of a primer. Each base keeps its position: ambiguity
+// codes get their complementary code, unknown characters (such as inosine I)
+// become N. Whitespace is no base and is left out. Lower case stays lower case.
+function reverseComplement(seq) {
   var revComp = "";
-  for (var i = seq.length; i >= 0 ; i--) {
-    switch (seq.charAt(i)) {
-      case "a": revComp += "t";
-        break;
-      case "A": revComp += "T";
-        break;
-      case "c": revComp += "g";
-        break;
-      case "C": revComp += "G";
-        break;
-      case "g": revComp += "c";
-        break;
-      case "G": revComp += "C";
-        break;
-      case "t": revComp += "a";
-        break;
-      case "T": revComp += "A";
-        break;
-      case "n": revComp += "n";
-        break;
-      case "N": revComp += "N";
-        break;
+  for (var i = seq.length - 1; i >= 0; i--) {
+    var base = seq.charAt(i);
+    if (/\s/.test(base)) {
+      continue;
     }
+    revComp += complementBase(base);
   }
   return revComp;
+}
+
+function complementBase(base) {
+  var upper = base.toUpperCase();
+  var comp = "N";
+  if (COMPLEMENT_BASES.hasOwnProperty(upper)) {
+    comp = COMPLEMENT_BASES[upper];
+  }
+  if (base != upper) {
+    comp = comp.toLowerCase();
+  }
+  return comp;
 }
 

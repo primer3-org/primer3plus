@@ -3,3 +3,4 @@ data/
 log/
 server/run.sh
 server/server.pyc
+__pycache__/

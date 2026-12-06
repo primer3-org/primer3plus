@@ -40,6 +40,14 @@ const SEQUENCE_POSITION_TAGS = [
   "SEQUENCE_FORCE_RIGHT_START", "SEQUENCE_FORCE_RIGHT_END",
   "SEQUENCE_START_CODON_POSITION", "SEQUENCE_QUALITY"];
 
+// The fields for given primers, with the names messages use for them. Like
+// the template they get only the bases ACGTN (see convertIupacBases()).
+const PRIMER_INPUT_NAMES = {
+  "SEQUENCE_PRIMER": "left primer",
+  "SEQUENCE_INTERNAL_OLIGO": "internal oligo",
+  "SEQUENCE_PRIMER_REVCOMP": "right primer"
+};
+
 // The default Settings loaded from the server
 var defSet;
 // "TAG":["default setting","data type"]
@@ -344,6 +352,11 @@ function runAmplicon3() {
   var seq = getHtmlTagValue("SEQUENCE_TEMPLATE");
   if (seq.length < 36) {
     add_message("err","Amplicon3Plus requires a sequence > 36 bp.");
+    return;
+  }
+  // The same limit as on the server (MAX_TEMPLATE_LENGTH in server.py)
+  if (seq.length > 100000) {
+    add_message("err","Sequence too long (" + seq.length.toLocaleString("en-US") + " bp > 100,000 bp).");
     return;
   }
   del_all_messages ();
@@ -2701,6 +2714,9 @@ function getHtmlTagValue(tag) {
         }
       }
       if ((type == 'text') || (type == 'hidden')) {
+        if (PRIMER_INPUT_NAMES.hasOwnProperty(tag)) {
+          return convertIupacBases(pageElement.value);
+        }
         return pageElement.value;
       }
     }
@@ -2740,6 +2756,9 @@ function setHtmlTagValue(tag, value) {
     } else {
       emptySeq = false;
     }
+  }
+  if (PRIMER_INPUT_NAMES.hasOwnProperty(tag)) {
+    value = convertIupacBases(value);
   }
   var pageElement = document.getElementById(tag);
   value = value.replace(/\s*$/, "");
@@ -2792,6 +2811,13 @@ function setHtmlTagValue(tag, value) {
 }
 
 function initSelectionFeature() {
+  var primerTags = Object.keys(PRIMER_INPUT_NAMES);
+  for (var i = 0; i < primerTags.length; i++) {
+    var primerField = document.getElementById(primerTags[i]);
+    if (primerField !== null) {
+      primerField.addEventListener('change', checkPrimerBases);
+    }
+  }
   var btExcluded = document.getElementById('P3P_ACTION_SEL_EXCLUDED');
   if (btExcluded !== null) {
     btExcluded.addEventListener('click', function(){setSelectionRegion("SEQUENCE_EXCLUDED_REGION")});
@@ -2864,7 +2890,7 @@ function checkRegionsfromSeq() {
   // Show the bases as Primer3 gets them (see convertIupacBases())
   var converted = convertIupacBases(box.value);
   if (converted != box.value) {
-    noteChangedBases(box.value);
+    noteChangedBases(box.value, "sequence");
     box.value = converted;
   }
   var seq = cleanSeq(box.value);
@@ -2902,13 +2928,68 @@ function resetSequencePositions() {
 }
 
 // Tells the user that convertIupacBases() changed bases in text, the
-// sequence as the user gave it
-function noteChangedBases(text) {
+// sequence or primer as the user gave it. what names it in the message.
+function noteChangedBases(text, what) {
   if (/[BDHKMRSVWYbdhkmrsvwy]/.test(text)) {
-    add_message("warn", "Primer3Plus changed the ambiguous bases (IUPAC codes) in the sequence to N.");
+    add_message("warn", "Primer3Plus changed the ambiguous bases (IUPAC codes) in the " + what + " to N.");
   }
   if (/[Uu]/.test(text)) {
-    add_message("warn", "Primer3Plus changed U in the sequence to T.");
+    add_message("warn", "Primer3Plus changed U in the " + what + " to T.");
+  }
+}
+
+// Runs when the user changed a field for a given primer: shows the bases as
+// Primer3 gets them (see convertIupacBases())
+function checkPrimerBases(event) {
+  var field = event.target;
+  var converted = convertIupacBases(field.value);
+  if (converted != field.value) {
+    notePrimerBases(field.id, field.value);
+    field.value = converted;
+  }
+}
+
+// Tells the user that the bases of a given primer were changed. Primer3
+// accepts a primer with N only if PRIMER_MAX_NS_ACCEPTED allows that many.
+function notePrimerBases(tag, text) {
+  var converted = convertIupacBases(text);
+  if (converted == text) {
+    return;
+  }
+  var name = PRIMER_INPUT_NAMES[tag];
+  noteChangedBases(text, name);
+  var numN = countN(converted);
+  var maxN = parseInt(getHtmlTagValue("PRIMER_MAX_NS_ACCEPTED"));
+  if ((numN > 0) && (isNaN(maxN) || (numN > maxN))) {
+    add_message("warn", "The " + name + " has " + numN + " N: Primer3 accepts it only if " +
+                        "Max #N's (PRIMER_MAX_NS_ACCEPTED) is " + numN + " or more.");
+  }
+}
+
+function countN(seq) {
+  var count = 0;
+  for (var i = 0; i < seq.length; i++) {
+    if ((seq.charAt(i) == "N") || (seq.charAt(i) == "n")) {
+      count++;
+    }
+  }
+  return count;
+}
+
+// Tells the user about changed bases in the template and the given primers
+// of a loaded file or upload; currSet holds the values as the file gave them
+function noteChangedBasesInFile() {
+  if (currSet.hasOwnProperty("SEQUENCE_TEMPLATE")) {
+    var seq = currSet["SEQUENCE_TEMPLATE"];
+    if (convertIupacBases(seq) != seq) {
+      noteChangedBases(seq, "sequence");
+    }
+  }
+  var primerTags = Object.keys(PRIMER_INPUT_NAMES);
+  for (var i = 0; i < primerTags.length; i++) {
+    if (currSet.hasOwnProperty(primerTags[i])) {
+      notePrimerBases(primerTags[i], currSet[primerTags[i]]);
+    }
   }
 }
 
@@ -3259,7 +3340,7 @@ function loadSeqFile(txt) {
   seq = seq.replace(/\W+/g, "");
   setHtmlTagValue("SEQUENCE_TEMPLATE", seq);
   add_message("mess",message);
-  noteChangedBases(seq);
+  noteChangedBases(seq, "sequence");
 }
 function initLoadSetFile() {
   var pButton = document.getElementById('P3P_SELECT_SETTINGS_FILE');
@@ -3406,6 +3487,9 @@ function loadP3File(limit,txt) {
   // Older files hold "-999" for "genomic sequence loaded" instead of the exon list
   if (getHtmlTagValue('P3P_GB_EXONS') == "-999") {
     setHtmlTagValue('P3P_GB_EXONS', "");
+  }
+  if ((sel == "seq") || (sel == "all")) {
+    noteChangedBasesInFile();
   }
   if (sel == "res") {
     processResData();
@@ -4285,34 +4369,38 @@ function buttonResetDefault() {
   updateInterface();
 }
 
-function reverseComplement(seq){
-    var revComp = "";
-    for (var i = seq.length - 1; i >= 0 ; i--) {
-        switch (seq.charAt(i)) {
-            case "a": revComp += "t";
-                break;
-            case "A": revComp += "T";
-                break;
-            case "c": revComp += "g";
-                break;
-            case "C": revComp += "G";
-                break;
-            case "g": revComp += "c";
-                break;
-            case "G": revComp += "C";
-                break;
-            case "t": revComp += "a";
-                break;
-            case "T": revComp += "A";
-                break;
-            case "n": revComp += "n";
-                break;
-            case "N": revComp += "N";
-                break;
-            default: revComp += "n";
-        }
+// Complementary bases, including the ambiguity codes (IUPAC)
+const COMPLEMENT_BASES = {
+  "A": "T", "C": "G", "G": "C", "T": "A", "U": "A",
+  "R": "Y", "Y": "R", "S": "S", "W": "W", "K": "M", "M": "K",
+  "B": "V", "V": "B", "D": "H", "H": "D", "N": "N"
+};
+
+// Reverse complement of a primer. Each base keeps its position: ambiguity
+// codes get their complementary code, unknown characters (such as inosine I)
+// become N. Whitespace is no base and is left out. Lower case stays lower case.
+function reverseComplement(seq) {
+  var revComp = "";
+  for (var i = seq.length - 1; i >= 0; i--) {
+    var base = seq.charAt(i);
+    if (/\s/.test(base)) {
+      continue;
     }
-    return revComp;
+    revComp += complementBase(base);
+  }
+  return revComp;
+}
+
+function complementBase(base) {
+  var upper = base.toUpperCase();
+  var comp = "N";
+  if (COMPLEMENT_BASES.hasOwnProperty(upper)) {
+    comp = COMPLEMENT_BASES[upper];
+  }
+  if (base != upper) {
+    comp = comp.toLowerCase();
+  }
+  return comp;
 }
 
 
