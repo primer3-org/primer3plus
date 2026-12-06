@@ -12,6 +12,8 @@
 "P3P_PRIMER_NAME_ACRONYM_RIGHT":["R","string"],
 "P3P_PRIMER_NAME_ACRONYM_SPACER":["_","string"],
 "P3P_SERVER_SETTINGS_FILE":["F","string"],
+"P3P_TMP_PRODUCT_MAX_SIZE":["","int"],
+"P3P_TMP_PRODUCT_MIN_SIZE":["","int"],
 "P3_COMMENT":["","string"],
 "P3_FILE_FLAG":["0","boolean"],
 "P3_FILE_ID":["","string"],

@@ -1,4 +1,4 @@
-#! /usr/bin/env python
+#! /usr/bin/env python3
 
 #   Copyright (C) 2018 by Andreas Untergasser
 #   All rights reserved.
@@ -28,7 +28,7 @@ P3LOG = os.path.join(P3PWS, "..", "log")
 def sumLogs(direct, fileKey, monthShift, writeFile):
     if monthShift > 12 or monthShift < 0:
         return
-    runTime = datetime.datetime.now(datetime.UTC)
+    runTime = datetime.datetime.now(datetime.timezone.utc)
     year = int(runTime.strftime("%Y"))
     month = int(runTime.strftime("%m"))
     month -= monthShift

@@ -18,12 +18,14 @@ git clone https://github.com/primer3-org/primer3.git
 cd primer3/src && make
 ```
 
-Server (terminal 1, from the repo root). It needs Python ≥ 3.11, because the code uses `datetime.UTC`, plus Flask and flask-cors. The README installs them with `sudo apt install python3 python3-flask python3-flask-cors npm`.
+Server (terminal 1, from the repo root). It needs Python 3 with Flask and flask-cors. The README installs them with `sudo apt install python3 python3-flask python3-flask-cors npm`.
 
 ```bash
 export PATH=$PATH:/path/to/primer3/src   # the Primer3 build from above
-python3 server/server.py                 # serves http://localhost:3300/api/v1 in Flask debug mode
+python3 server/server.py                 # serves http://127.0.0.1:3300/api/v1 in Flask debug mode
 ```
+
+The development server listens on 127.0.0.1 only. `P3P_HOST=0.0.0.0` makes it reachable from the network and turns the debugger off. `P3P_DEBUG=1` or `P3P_DEBUG=0` turns the debugger on or off in either case.
 
 The server looks for three programs on `PATH`:
 

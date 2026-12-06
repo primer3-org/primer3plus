@@ -35,9 +35,7 @@ document.addEventListener("DOMContentLoaded", function() {
       if (error.response) {
         // The request was made and the server responded with a status code
         // that falls out of the range of 2xx
-        let errorMessage = error.response.data.errors
-          .map(error => error.title)
-          .join('; ')
+        let errorMessage = serverErrorText(error.response);
         add_message("err","Error loading statistics from server: " + errorMessage);
       } else if (error.request) {
         // The request was made but no response was received
@@ -48,6 +46,25 @@ document.addEventListener("DOMContentLoaded", function() {
       }
     });
 });
+
+// The message of an error reply of the server: the titles of
+// {"errors": [{"title": …}]}. Other replies (empty, HTML error pages of
+// Flask or nginx) give the HTTP status instead.
+function serverErrorText(response) {
+  var data = response.data;
+  if (data && Array.isArray(data.errors)) {
+    var titles = [];
+    for (var i = 0; i < data.errors.length; i++) {
+      titles.push(data.errors[i].title);
+    }
+    return titles.join('; ');
+  }
+  var text = "HTTP " + response.status;
+  if (response.statusText) {
+    text += " " + response.statusText;
+  }
+  return text;
+}
 
 function add_message(level,message) {
   var arr = null;

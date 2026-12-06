@@ -1,4 +1,4 @@
-#! /usr/bin/env python
+#! /usr/bin/env python3
 
 #   Copyright (C) 2018 by Andreas Untergasser
 #   All rights reserved.
@@ -33,6 +33,7 @@ from subprocess import call, Popen, PIPE
 from flask import Flask, send_file, flash, send_from_directory, request, redirect, url_for, jsonify
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
+from werkzeug.exceptions import HTTPException
 from ipaddress import ip_address
 
 P3PWS = os.path.dirname(os.path.abspath(__file__))
@@ -71,6 +72,12 @@ P3_FORBIDDEN_TAGS = {"P3_FILE_FLAG", "PRIMER_THERMODYNAMIC_PARAMETERS_PATH",
                      "PRIMER_MASK_KMERLIST_PATH", "PRIMER_MASK_KMERLIST_PREFIX",
                      "PRIMER_MASK_TEMPLATE"}
 
+# Tags of the Primer3 output that hold results, for example
+# PRIMER_LEFT_NUM_RETURNED, PRIMER_LEFT_0 or PRIMER_PAIR_0_PRODUCT_SIZE.
+# Primer3 copies every input line into its output: sent as input, these would
+# look like results. runprimer3 deletes them before the input reaches Primer3.
+P3_RESULT_TAG = re.compile(r"PRIMER_(LEFT|RIGHT|INTERNAL|PAIR)_(NUM_RETURNED|\d+(_.*)?)")
+
 # Mispriming libraries: only the files the server offers in its dropdowns
 # (list "misspriming_lib_files" in default_settings.json) may reach Primer3.
 P3_LIB_DIR = os.path.join(P3PWS, "mispriming_lib")
@@ -104,16 +111,22 @@ def loadAllowedLibraries():
 
 P3_ALLOWED_LIBS = loadAllowedLibraries()
 
-regLPrim = re.compile(r"PRIMER_LEFT_NUM_RETURNED=([^\n]*)\n")
-regIPrim = re.compile(r"PRIMER_INTERNAL_NUM_RETURNED=([^\n]*)\n")
-regRPrim = re.compile(r"PRIMER_RIGHT_NUM_RETURNED=([^\n]*)\n")
+
+def p3_count(data, tag):
+    """Return the number in the line tag=<number> of the Primer3 output, 0 if
+       there is none. Primer3's own line follows the copy of the input: take
+       the last one."""
+    found = re.findall(r"^" + tag + r"=(\d+)$", data, re.M)
+    if len(found) == 0:
+        return 0
+    return int(found[-1])
 
 
 def logData(pProg, pKey, pValue, uuid):
     if not LOGP3RUNS:
         return
 
-    runTime = datetime.datetime.now(datetime.UTC)
+    runTime = datetime.datetime.now(datetime.timezone.utc)
     addLine = runTime.strftime("%Y-%m-%dT%H:%M:%S")
     addLine += "\t" + pProg + "\t" + pKey + "\t" + pValue + "\t" + uuid + "\t"
     # Add to nginx config in the location section:
@@ -150,10 +163,14 @@ def is_valid_uuid(s):
 
 
 def removeForbiddenTags(text):
-    """Delete every line whose tag is in P3_FORBIDDEN_TAGS"""
+    """Delete every line whose tag is in P3_FORBIDDEN_TAGS or is a result tag
+       of Primer3 (P3_RESULT_TAG)"""
     keep = []
     for line in text.split("\n"):
-        if line.split("=", 1)[0] in P3_FORBIDDEN_TAGS:
+        tag = line.split("=", 1)[0]
+        if tag in P3_FORBIDDEN_TAGS:
+            continue
+        if P3_RESULT_TAG.fullmatch(tag):
             continue
         keep.append(line)
     return "\n".join(keep)
@@ -317,6 +334,19 @@ def inputError(message):
     """Reply for input the server does not accept: no program runs, the page
     shows the message in its message area (P3P_ERROR, no P3P_UUID)."""
     return jsonify({"outfile": "P3P_ERROR=" + message + "\n"}), 200
+
+
+@app.errorhandler(HTTPException)
+def httpError(e):
+    """Answer HTTP errors as JSON in the shape the client reads, instead of
+    Flask's HTML pages: unknown file (404), request too large (413) and
+    unhandled exceptions, which Flask turns into 500 Internal Server Error.
+    With the debugger on or PROPAGATE_EXCEPTIONS set, exceptions still reach
+    the debugger or the test client."""
+    title = e.name
+    if e.description:
+        title += ": " + e.description
+    return jsonify(errors=[{"title": title}]), e.code
 
 
 def readNumber(text, wholeNumber=False):
@@ -680,15 +710,9 @@ def runp3():
                     if LOGP3RUNS:
                         state = "Primer3_Pick_Fail"
                         prCount = 0
-                        llpr = regLPrim.search(data)
-                        if llpr:
-                            prCount += int(llpr.group(1))
-                        inpr = regIPrim.search(data)
-                        if inpr:
-                            prCount += int(inpr.group(1))
-                        rrpr = regRPrim.search(data)
-                        if rrpr:
-                            prCount += int(rrpr.group(1))
+                        prCount += p3_count(data, "PRIMER_LEFT_NUM_RETURNED")
+                        prCount += p3_count(data, "PRIMER_INTERNAL_NUM_RETURNED")
+                        prCount += p3_count(data, "PRIMER_RIGHT_NUM_RETURNED")
                         if prCount > 0:
                             state = "Primer3_Pick_Success"
                         logData("Primer3Plus", state, str(prCount), uuidstr)
@@ -950,7 +974,7 @@ def runa3():
             dat_tp = 1
             dat_sal = 1
             dat_mf = 1
-            dat_temp = -10.0
+            dat_temp = None  # SEQUENCE_MELTINGTEMP, None if not set
             with open(logfile, "w") as log:
                 with open(errfile, "w") as err:
                     line_data = indata.split("\n")
@@ -958,80 +982,87 @@ def runa3():
                         curr = line.split("=")
                         if len(curr) != 2:
                             continue
+                        # Numbers are checked below: None if no number
                         if curr[0] == "SEQUENCE_TEMPLATE":
                             dat_seq = cleanSequence(curr[1])
                         if curr[0] == "PRIMER_SALT_MONOVALENT":
-                            dat_mv = re.sub(r"[^0-9\.]", "", curr[1])
+                            dat_mv = readNumber(curr[1])
                         if curr[0] == "PRIMER_SALT_DIVALENT":
-                            dat_dv = re.sub(r"[^0-9\.]", "", curr[1])
+                            dat_dv = readNumber(curr[1])
                         if curr[0] == "PRIMER_DNTP_CONC":
-                            dat_dntp = re.sub(r"[^0-9\.]", "", curr[1])
+                            dat_dntp = readNumber(curr[1])
                         if curr[0] == "PRIMER_DMSO_CONC":
-                            dat_dmso = re.sub(r"[^0-9\.]", "", curr[1])
+                            dat_dmso = readNumber(curr[1])
                         if curr[0] == "PRIMER_DMSO_FACTOR":
-                            dat_fact = re.sub(r"[^0-9\.]", "", curr[1])
+                            dat_fact = readNumber(curr[1])
                         if curr[0] == "PRIMER_FORMAMIDE_CONC":
-                            dat_form = re.sub(r"[^0-9\.]", "", curr[1])
+                            dat_form = readNumber(curr[1])
                         if curr[0] == "PRIMER_TM_FORMULA":
-                            dat_tp = re.sub(r"[^0-9]", "", curr[1])
+                            dat_tp = readNumber(curr[1], wholeNumber=True)
                         if curr[0] == "PRIMER_SALT_CORRECTIONS":
-                            dat_sal = re.sub(r"[^0-9]", "", curr[1])
+                            dat_sal = readNumber(curr[1], wholeNumber=True)
                         if curr[0] == "PRIMER_AMPLICON_FORMULA":
-                            dat_mf = re.sub(r"[^0-9]", "", curr[1])
-                        if curr[0] == "SEQUENCE_MELTINGTEMP":
-                            dat_temp = re.sub(r"[^0-9\.]", "", curr[1])
+                            dat_mf = readNumber(curr[1], wholeNumber=True)
+                        # An empty value means not set
+                        if curr[0] == "SEQUENCE_MELTINGTEMP" and curr[1].strip() != "":
+                            dat_temp = readNumber(curr[1])
+                            if dat_temp is None:
+                                return inputError("Measured melting Temp. must be 1.0 - 100.0.")
 
+                    # Input the server does not accept: Amplicon3 does not
+                    # run, the page shows the message. The range checks
+                    # also refuse values that are no number (None, nan).
                     if len(dat_seq) < 36:
-                        return jsonify(errors = [{"title": "Sequence to short < 36 bp."}]), 400
+                        return inputError("Sequence too short (< 36 bp).")
 
-                    if float(dat_mv) < 1.0 or float(dat_mv) > 1000.0:
-                        return jsonify(errors = [{"title": "Monovalent ions conc. must be 1.0 - 1000.0."}]), 400
+                    if dat_mv is None or not (1.0 <= dat_mv <= 1000.0):
+                        return inputError("Monovalent ions conc. must be 1.0 - 1000.0.")
 
-                    if float(dat_dv) < 0.0 or float(dat_dv) > 1000.0:
-                        return jsonify(errors = [{"title": "Divalent ions conc. must be 0.0 - 1000.0."}]), 400
+                    if dat_dv is None or not (0.0 <= dat_dv <= 1000.0):
+                        return inputError("Divalent ions conc. must be 0.0 - 1000.0.")
 
-                    if float(dat_dntp) < 0.0 or float(dat_dntp) > 1000.0:
-                        return jsonify(errors = [{"title": "DNTPs conc. must be 0.0 - 1000.0."}]), 400
+                    if dat_dntp is None or not (0.0 <= dat_dntp <= 1000.0):
+                        return inputError("DNTPs conc. must be 0.0 - 1000.0.")
 
-                    if float(dat_dmso) < 0.0 or float(dat_dv) > 100.0:
-                        return jsonify(errors = [{"title": "DMSO conc. must be 0.0 - 100.0."}]), 400
+                    if dat_dmso is None or not (0.0 <= dat_dmso <= 100.0):
+                        return inputError("DMSO conc. must be 0.0 - 100.0.")
 
-                    if float(dat_fact) < 0.0 or float(dat_fact) > 10.0:
-                        return jsonify(errors = [{"title": "DMSO factor must be 0.0 - 10.0."}]), 400
+                    if dat_fact is None or not (0.0 <= dat_fact <= 10.0):
+                        return inputError("DMSO factor must be 0.0 - 10.0.")
 
-                    if float(dat_form) < 0.0 or float(dat_form) > 1000.0:
-                        return jsonify(errors = [{"title": "Formamide conc. must be 0.0 - 1000.0."}]), 400
+                    if dat_form is None or not (0.0 <= dat_form <= 1000.0):
+                        return inputError("Formamide conc. must be 0.0 - 1000.0.")
 
-                    if int(dat_tp) < 0 or int(dat_tp) > 1:
-                        return jsonify(errors = [{"title": "Table of thermodyn. parameters must be 0 or 1"}]), 400
+                    if dat_tp is None or not (0 <= dat_tp <= 1):
+                        return inputError("Table of thermodyn. parameters must be 0 or 1.")
 
-                    if int(dat_sal) < 0 or int(dat_sal) > 2:
-                        return jsonify(errors = [{"title": "Salt correction formula must be 0, 1 or 2"}]), 400
+                    if dat_sal is None or not (0 <= dat_sal <= 2):
+                        return inputError("Salt correction formula must be 0, 1 or 2.")
 
-                    if int(dat_mf) < 0 or int(dat_mf) > 1:
-                        return jsonify(errors = [{"title": "Tm calculation algorithm must be 0 or 1"}]), 400
+                    if dat_mf is None or not (0 <= dat_mf <= 1):
+                        return inputError("Tm calculation algorithm must be 0 or 1.")
 
-                    if float(dat_temp) != -10.0:
-                        if float(dat_temp) < 1.0 or float(dat_temp) > 100.0:
-                            return jsonify(errors = [{"title": "Measured melting Temp. must be 1.0 - 100.0."}]), 400
+                    if dat_temp is not None and not (1.0 <= dat_temp <= 100.0):
+                        return inputError("Measured melting Temp. must be 1.0 - 100.0.")
 
-                    # Do not trust user input for command line
+                    # Only checked numbers go to the command line
                     dat_out = '2'
-                    dat_mv = str(float(dat_mv))
-                    dat_dv = str(float(dat_dv))
-                    dat_dntp = str(float(dat_dntp))
-                    dat_dmso = str(float(dat_dmso))
-                    dat_fact = str(float(dat_fact))
-                    dat_form = str(float(dat_form))
-                    dat_tp = str(int(dat_tp))
-                    dat_sal = str(int(dat_sal))
-                    dat_mf = str(int(dat_mf))
-                    dat_temp = str(float(dat_temp))
-                    if dat_mf == '0':
+                    if dat_mf == 0:
                         dat_out = '1'
+                    dat_mv = str(dat_mv)
+                    dat_dv = str(dat_dv)
+                    dat_dntp = str(dat_dntp)
+                    dat_dmso = str(dat_dmso)
+                    dat_fact = str(dat_fact)
+                    dat_form = str(dat_form)
+                    dat_tp = str(dat_tp)
+                    dat_sal = str(dat_sal)
+                    dat_mf = str(dat_mf)
+                    if dat_temp is not None:
+                        dat_temp = str(dat_temp)
 
                     try:  # -mv 50 -dv 1.2 -n 0.0 -dmso 0.0 -formamid 0.0 -o 2
-                        if float(dat_temp) < 0.0:
+                        if dat_temp is None:
                             p3_args = ['amplicon3_core', 
                                         '-mv', dat_mv, 
                                         '-dv', dat_dv, 
@@ -1122,26 +1153,28 @@ def loadServerData():
             uuid = secure_filename(request.form['P3P_UUID'])
             if is_valid_uuid(uuid):
                 sf = os.path.join(app.config['UPLOAD_FOLDER'], uuid[0:2])
-                if os.path.exists(sf):
-                    upfile = os.path.join(sf, "p3p_" + uuid + "_upload.txt")
-                    upData = "";
-                    if os.path.isfile(upfile):          
-                        with open(upfile, "r") as upfh:
-                            upData = upfh.read()
-                    infile = os.path.join(sf, "p3p_" + uuid + "_input.txt")
-                    inData = "";
-                    if os.path.isfile(infile):
-                        with open(infile, "r") as infh:
-                            inData = infh.read()
-                    outfile = os.path.join(sf, "p3p_" + uuid + "_output.txt")
-                    outData = "";
-                    if os.path.isfile(outfile):          
-                        with open(outfile, "r") as outfh:
-                            outData = outfh.read()
-                            outData += "\n" + "P3P_UUID=" + uuid + "\n"
-                    logData("Primer3Plus", "Load_Server_Data", "p3p_" + uuid + "_input.txt", uuid)
-                    return jsonify({"upfile": upData, "infile": inData, "outfile": outData}), 200
-    return "", 400
+                upfile = os.path.join(sf, "p3p_" + uuid + "_upload.txt")
+                infile = os.path.join(sf, "p3p_" + uuid + "_input.txt")
+                outfile = os.path.join(sf, "p3p_" + uuid + "_output.txt")
+                # An expired or mistyped link: none of the files exist
+                if not (os.path.isfile(upfile) or os.path.isfile(infile) or os.path.isfile(outfile)):
+                    return jsonify(errors=[{"title": "No data found for this UUID (links are valid for 3 days)."}]), 400
+                upData = "";
+                if os.path.isfile(upfile):          
+                    with open(upfile, "r") as upfh:
+                        upData = upfh.read()
+                inData = "";
+                if os.path.isfile(infile):
+                    with open(infile, "r") as infh:
+                        inData = infh.read()
+                outData = "";
+                if os.path.isfile(outfile):          
+                    with open(outfile, "r") as outfh:
+                        outData = outfh.read()
+                        outData += "\n" + "P3P_UUID=" + uuid + "\n"
+                logData("Primer3Plus", "Load_Server_Data", "p3p_" + uuid + "_input.txt", uuid)
+                return jsonify({"upfile": upData, "infile": inData, "outfile": outData}), 200
+    return jsonify(errors=[{"title": "The link holds no valid UUID."}]), 400
 
 
 @app.route('/api/v1/primer3version', methods=['POST'])
@@ -1165,6 +1198,8 @@ def loadsettingsfile():
     if request.method == 'POST':
         if 'P3P_SERVER_SETTINGS_FILE' in request.form.keys():
             filename = secure_filename(request.form['P3P_SERVER_SETTINGS_FILE'])
+            if not os.path.isfile(os.path.join(P3PWS, "settings_files", filename)):
+                return jsonify(errors = [{"title": "Could not find file on server!"}]), 400
             logData("Primer3Plus", "Load_Settings_File", filename, "---")
             return send_from_directory(os.path.join(P3PWS, "settings_files"),filename), 200
     return jsonify(errors = [{"title": "Could not find file on server!"}]), 400
@@ -1182,4 +1217,15 @@ def health():
 
 
 if __name__ == '__main__':
-    app.run(host = '0.0.0.0', port=3300, debug = True, threaded=True)
+    # Development server only: production runs with gunicorn (gunicorn.conf.py).
+    # By default it listens on this computer only, with the Flask debugger and
+    # auto-reload. P3P_HOST=0.0.0.0 makes it reachable from the network: then
+    # the debugger stays off unless P3P_DEBUG=1 asks for it. P3P_DEBUG=0 turns
+    # it off locally as well.
+    devHost = os.environ.get('P3P_HOST', '127.0.0.1')
+    devDebug = os.environ.get('P3P_DEBUG', '')
+    if devDebug == '':
+        devDebug = devHost in ('127.0.0.1', 'localhost', '::1')
+    else:
+        devDebug = (devDebug == '1')
+    app.run(host=devHost, port=3300, debug=devDebug, threaded=True)

@@ -537,8 +537,8 @@ function updateSelectedPrimer() {
   if ((showPrimer < primerData.length) &&
       (primerData[showPrimer].hasOwnProperty('amplicon')) &&
       (primerData[showPrimer]['amplicon'] != ""))  {
-    var value = primerData[showPrimer]['forwardPrimer'] + primerData[showPrimer]['amplicon'];
-    value += reverseComplement(primerData[showPrimer]['reversePrimer']);
+    var value = (primerData[showPrimer]['forwardPrimer'] || "") + primerData[showPrimer]['amplicon'];
+    value += reverseComplement(primerData[showPrimer]['reversePrimer'] || "");
     setHtmlTagValue('P3M_AMPLICON_CALC', value);
   } else {
     setHtmlTagValue('P3M_AMPLICON_CALC', "");
@@ -656,39 +656,16 @@ function setHtmlTagValue(tag, value) {
   return false;
 }
 
-function detectBorwser() {
-  var browser = window.navigator.userAgent.toLowerCase();
-  if (browser.indexOf("edge") != -1) {
-    return "edge";
-  }
-  if (browser.indexOf("firefox") != -1) {
-    return "firefox";
-  }
-  if (browser.indexOf("chrome") != -1) {
-    return "chrome";
-  }
-  if (browser.indexOf("safari") != -1) {
-    return "safari";
-  }
-  add_message("warn","Unknown Browser: Functionality may be impaired!\n\n" +browser);
-  return browser;
-}
-
 function saveFile(fileName,content, mime) {
   var a = document.createElement("a");
   document.body.appendChild(a);
   a.style.display = "none";
   var blob = new Blob([content], {type: mime});
-  var browser = detectBorwser();
-  if (browser != "edge") {
-    var url = window.URL.createObjectURL(blob);
-    a.href = url;
-    a.download = fileName;
-    a.click();
-    window.URL.revokeObjectURL(url);
-  } else {
-    window.navigator.msSaveBlob(blob, fileName);
-  }
+  var url = window.URL.createObjectURL(blob);
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  window.URL.revokeObjectURL(url);
   return;
 };
 
@@ -704,14 +681,19 @@ function runLoadFile(f) {
   var file = f.target.files[0];
   if (file) { // && file.type.match("text/*")) {
     var reader = new FileReader();	  
-    fileName = document.getElementById('P3M_LOAD_FILE').value.toLowerCase();
+    var fileName = file.name.toLowerCase();
     if (fileName.endsWith(".rdml") || fileName.endsWith(".rdm")) {
       reader.onload = function(event) {
         var blob = event.target.result;
-	var zip = JSZip.loadAsync(blob).then(function (zip) {
-          zip.file("rdml_data.xml").async("string").then(function (data) {
-            loadRDMLContent(data);
-          });
+        // Report every failure: no ZIP, no rdml_data.xml, unreadable content
+        JSZip.loadAsync(blob).then(function (zip) {
+          var xml = zip.file("rdml_data.xml");
+          if (xml === null) {
+            throw new Error("no rdml_data.xml");
+          }
+          return xml.async("string");
+        }).then(loadRDMLContent).catch(function () {
+          add_message("err", "Error opening rdml file");
         });
       }
       reader.readAsArrayBuffer(file);
@@ -747,7 +729,8 @@ function loadRDMLContent(data) {
       currSet['id'] = tar[i].getAttribute('id');
       var desc = tar[i].getElementsByTagName('description');
       if (desc.length > 0) {
-        desc = desc[0].childNodes[0].data;
+        // textContent: an empty element gives ""
+        desc = desc[0].textContent;
         if (desc.endsWith(" - display as selected")) {
           currSet['selected'] = "1";
           currSet['description'] = desc.replace(/ - display as selected$/, "");
@@ -758,27 +741,28 @@ function loadRDMLContent(data) {
       }
       var fw = tar[i].getElementsByTagName('forwardPrimer');
       if (fw.length > 0) {
-        fw = fw[0].getElementsByTagName('sequence')[0].childNodes[0].data;
+        fw = fw[0].getElementsByTagName('sequence')[0].textContent;
         currSet['forwardPrimer'] = fw;
       }
       var pr = tar[i].getElementsByTagName('probe1');
       if (pr.length > 0) {
-        pr = pr[0].getElementsByTagName('sequence')[0].childNodes[0].data;
+        pr = pr[0].getElementsByTagName('sequence')[0].textContent;
         currSet['probe1'] = pr;
       }
       var rv = tar[i].getElementsByTagName('reversePrimer');
       if (rv.length > 0) {
-        rv = rv[0].getElementsByTagName('sequence')[0].childNodes[0].data;
+        rv = rv[0].getElementsByTagName('sequence')[0].textContent;
         currSet['reversePrimer'] = rv;
       }
       var amp = tar[i].getElementsByTagName('amplicon');
       if (amp.length > 0) {
-        amp = amp[0].getElementsByTagName('sequence')[0].childNodes[0].data;
-        if (amp.startsWith(fw)) {
-          amp = amp.substring(fw.length);
+        amp = amp[0].getElementsByTagName('sequence')[0].textContent;
+        // Cut off only the primers the entry has
+        if (currSet['forwardPrimer'] && amp.startsWith(currSet['forwardPrimer'])) {
+          amp = amp.substring(currSet['forwardPrimer'].length);
         }
-        if (amp.endsWith(reverseComplement(rv))) { 
-          amp = amp.substring(0, amp.length - rv.length);
+        if (currSet['reversePrimer'] && amp.endsWith(reverseComplement(currSet['reversePrimer']))) {
+          amp = amp.substring(0, amp.length - currSet['reversePrimer'].length);
         }
         currSet['amplicon'] = amp;
       }
@@ -804,7 +788,6 @@ function loadTextFile(txt) {
   var newData = [];
   if (txt.match(/^>/) != null) {
     // Read Fasta
-    id = fileLines[0].replace(/^>/, "");
     var name = "";
     for (var i = 0; i < fileLines.length; i++) {
       if (fileLines[i].match(/^>/) !== null) {
@@ -926,8 +909,8 @@ function saveFileRdml() {
       }
       if (primerData[i].hasOwnProperty('amplicon') &&
           (primerData[i]['amplicon'] != "")) {
-        ret += "<amplicon>\n<sequence>" +  encodeForXml(primerData[showPrimer]['forwardPrimer']);
-        ret += encodeForXml(primerData[i]['amplicon']) + encodeForXml(reverseComplement(primerData[showPrimer]['reversePrimer']));
+        ret += "<amplicon>\n<sequence>" + encodeForXml(primerData[i]['forwardPrimer'] || "");
+        ret += encodeForXml(primerData[i]['amplicon']) + encodeForXml(reverseComplement(primerData[i]['reversePrimer'] || ""));
         ret += "</sequence>\n</amplicon>\n";
       }
       ret += "</sequences>\n</target>\n";
@@ -941,16 +924,11 @@ function saveFileRdml() {
     var a = document.createElement("a");
     document.body.appendChild(a);
     a.style.display = "none";
-    var browser = detectBorwser();
-    if (browser != "edge") {
-            var url = window.URL.createObjectURL(blob);
-            a.href = url;
-            a.download = "Primer_Library_" + getDateToday('_') + ".rdml";
-            a.click();
-            window.URL.revokeObjectURL(url);
-    } else {
-        window.navigator.msSaveBlob(blob, fileName);
-    }
+    var url = window.URL.createObjectURL(blob);
+    a.href = url;
+    a.download = "Primer_Library_" + getDateToday('_') + ".rdml";
+    a.click();
+    window.URL.revokeObjectURL(url);
   });
 }
 

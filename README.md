@@ -33,7 +33,26 @@ Start the server:
 
 `echo $PATH`
 
-`python server/server.py`
+`python3 server/server.py`
+
+This starts the Flask development server on `http://127.0.0.1:3300`. Only this
+computer can reach it. The Flask debugger is on, and the server restarts by
+itself when the code changes. Two environment variables change this:
+
+- `P3P_HOST=0.0.0.0` makes the server reachable from the network. The debugger
+  is then off.
+- `P3P_DEBUG=1` turns the debugger on anyway, `P3P_DEBUG=0` turns it off. Never
+  turn it on where others can reach the server: its console runs any Python code.
+
+The development server is meant for testing. A public installation runs the
+server with gunicorn behind nginx:
+
+- `server/localconda` sets up a Python environment with gunicorn.
+- `server/gunicorn.conf.py` holds the gunicorn settings. Gunicorn reads it when
+  started inside `server/`, for example `cd server && gunicorn server:app`.
+- nginx passes the client address for the usage log with
+  `proxy_set_header X-Real-IP $remote_addr;`, and its `proxy_read_timeout`
+  must stay above 60 seconds.
 
 Setup and run the client
 ------------------------

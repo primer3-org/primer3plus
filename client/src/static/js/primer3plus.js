@@ -101,9 +101,7 @@ document.addEventListener("DOMContentLoaded", function() {
       if (error.response) {
         // The request was made and the server responded with a status code
         // that falls out of the range of 2xx
-        let errorMessage = error.response.data.errors
-          .map(error => error.title)
-          .join('; ')
+        let errorMessage = serverErrorText(error.response);
         add_message("err","Error loading default settings from server: " + errorMessage);
       } else if (error.request) {
         // The request was made but no response was received
@@ -143,9 +141,7 @@ function loadSetFileFromServer() {
       if (error.response) {
         // The request was made and the server responded with a status code
         // that falls out of the range of 2xx
-        let errorMessage = error.response.data.errors
-          .map(error => error.title)
-          .join('; ')
+        let errorMessage = serverErrorText(error.response);
         add_message("err","Error loading server settings file " + fileName + ": " + errorMessage);
       } else if (error.request) {
         // The request was made but no response was received
@@ -255,9 +251,7 @@ function runPrimer3() {
       if (error.response) {
         // The request was made and the server responded with a status code
         // that falls out of the range of 2xx
-        let errorMessage = error.response.data.errors
-          .map(error => error.title)
-          .join('; ')
+        let errorMessage = serverErrorText(error.response);
         add_message("err","Error running Primer3: " + errorMessage);
       } else if (error.request) {
         // The request was made but no response was received
@@ -328,9 +322,7 @@ function runPrefold() {
       if (error.response) {
         // The request was made and the server responded with a status code
         // that falls out of the range of 2xx
-        let errorMessage = error.response.data.errors
-          .map(error => error.title)
-          .join('; ')
+        let errorMessage = serverErrorText(error.response);
         add_message("err","Error running UNAFold: " + errorMessage);
       } else if (error.request) {
         // The request was made but no response was received
@@ -389,9 +381,7 @@ function runAmplicon3() {
       if (error.response) {
         // The request was made and the server responded with a status code
         // that falls out of the range of 2xx
-        let errorMessage = error.response.data.errors
-          .map(error => error.title)
-          .join('; ')
+        let errorMessage = serverErrorText(error.response);
         add_message("err","Error running Amplicon3: " + errorMessage);
       } else if (error.request) {
         // The request was made but no response was received
@@ -490,9 +480,7 @@ function checkForUUID() {
         if (error.response) {
           // The request was made and the server responded with a status code
           // that falls out of the range of 2xx
-          let errorMessage = error.response.data.errors
-            .map(error => error.title)
-            .join('; ')
+          let errorMessage = serverErrorText(error.response);
           add_message("err","Error loading uuid " + uuid + ": " + errorMessage);
         } else if (error.request) {
           // The request was made but no response was received
@@ -1050,6 +1038,17 @@ function processAmplicon3Data(){
     res.style.display="inline";
     document.getElementById('P3P_P3_RUNNING').style.display="none";
     browseTabFunctionality('P3P_TAB_RESULTS');
+  }
+  if (results.hasOwnProperty("P3P_ERROR")) {
+    var inputErrLines = results["P3P_ERROR"].split(';');
+    for (var i = 0; i < inputErrLines.length; i++) {
+      add_message("err", inputErrLines[i]);
+    }
+  }
+  // Without P3P_UUID the server did not accept the input and did not run
+  // Amplicon3: the messages are all there is
+  if (!results.hasOwnProperty("P3P_UUID")) {
+    return;
   }
   if (results.hasOwnProperty("AMPLICON_ERROR")) {
     var p3pErrLines = results["AMPLICON_ERROR"].split(';');
@@ -2395,6 +2394,25 @@ function del_message(level) {
   }
   refresh_message(level);
 }
+// The message of an error reply of the server: the titles of
+// {"errors": [{"title": …}]}. Other replies (empty, HTML error pages of
+// Flask or nginx) give the HTTP status instead.
+function serverErrorText(response) {
+  var data = response.data;
+  if (data && Array.isArray(data.errors)) {
+    var titles = [];
+    for (var i = 0; i < data.errors.length; i++) {
+      titles.push(data.errors[i].title);
+    }
+    return titles.join('; ');
+  }
+  var text = "HTTP " + response.status;
+  if (response.statusText) {
+    text += " " + response.statusText;
+  }
+  return text;
+}
+
 function add_message(level,message) {
   var arr = null;
   if (level == "err") {
@@ -3061,38 +3079,16 @@ function addSelDecoToSeq(seq, firstBase, pos, deco) {
   return ret;
 }
 
-function detectBorwser() {
-    var browser = window.navigator.userAgent.toLowerCase();
-    if (browser.indexOf("edge") != -1) {
-        return "edge";
-    }
-    if (browser.indexOf("firefox") != -1) {
-        return "firefox";
-    }
-    if (browser.indexOf("chrome") != -1) {
-        return "chrome";
-    }
-    if (browser.indexOf("safari") != -1) {
-        return "safari";
-    }
-    add_message("warn","Unknown Browser: Functionality may be impaired!\n\n" +browser);
-    return browser;
-}
 function saveFile(fileName,content) {
     var a = document.createElement("a");
     document.body.appendChild(a);
     a.style.display = "none";
     var blob = new Blob([content], {type: "text/plain"});
-    var browser = detectBorwser();
-    if (browser != "edge") {
-            var url = window.URL.createObjectURL(blob);
-            a.href = url;
-            a.download = fileName;
-            a.click();
-            window.URL.revokeObjectURL(url);
-    } else {
-        window.navigator.msSaveBlob(blob, fileName);
-    }
+    var url = window.URL.createObjectURL(blob);
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    window.URL.revokeObjectURL(url);
     return;
 };
 
@@ -3288,6 +3284,12 @@ function loadP3File(limit,txt) {
       // one. Older files do not hold SEQUENCE_FIRST_BASE_INDEX at all.
       setHtmlTagValue('SEQUENCE_FIRST_BASE_INDEX', "");
     }
+  }
+  // Files hold Product Size Min/Max as PRIMER_PRODUCT_SIZE_RANGE (see
+  // createSaveFileString()): old values must not replace the loaded range
+  if ((sel == "set") || (sel == "all")) {
+    setHtmlTagValue("P3P_TMP_PRODUCT_MIN_SIZE", "");
+    setHtmlTagValue("P3P_TMP_PRODUCT_MAX_SIZE", "");
   }
   var fileId = "";
 
@@ -3637,6 +3639,28 @@ function runSaveFile(sel, fileName) {
   saveFile(fileName,con);
 }
 
+// Product Size Min and Max on the General Settings tab. With an optimum
+// (Opt > 0) and both filled in, they replace PRIMER_PRODUCT_SIZE_RANGE.
+// Returns "Min-Max", or "" if they do not apply.
+function productSizeMinMaxRange() {
+  var pMin = document.getElementById("P3P_TMP_PRODUCT_MIN_SIZE");
+  var pMax = document.getElementById("P3P_TMP_PRODUCT_MAX_SIZE");
+  var pOpt = document.getElementById("PRIMER_PRODUCT_OPT_SIZE");
+  if ((pMin === null) || (pMax === null) || (pOpt === null)) {
+    return "";
+  }
+  var optSize = parseInt(pOpt.value);
+  if (isNaN(optSize) || (optSize <= 0)) {
+    return "";
+  }
+  var minSize = pMin.value.trim();
+  var maxSize = pMax.value.trim();
+  if ((minSize == "") || (maxSize == "")) {
+    return "";
+  }
+  return minSize + "-" + maxSize;
+}
+
 // This function creates the files to save 
 // and the Primer3 input file!!
 function createSaveFileString(sel) {
@@ -3648,6 +3672,11 @@ function createSaveFileString(sel) {
     for (var tag in defSet) {
       if (defSet.hasOwnProperty(tag)) {
         if (ignore_tags.includes(tag)) {
+          continue;
+        }
+        // P3P_TMP_* fields only help to fill in other tags (see
+        // productSizeMinMaxRange()): files never hold them
+        if (tag.startsWith("P3P_TMP_")) {
           continue;
         }
         var val = getHtmlTagValue(tag);
@@ -3679,6 +3708,13 @@ function createSaveFileString(sel) {
       data["SEQUENCE_FIRST_BASE_INDEX"] = "" + parseInt(primerIndex);
     }
   }
+  // Product Size Min/Max go to Primer3 and into the files as size range
+  if ((sel == "primer3") || (sel == "set") || (sel == "all")) {
+    var minMaxRange = productSizeMinMaxRange();
+    if (minMaxRange != "") {
+      data["PRIMER_PRODUCT_SIZE_RANGE"] = minMaxRange;
+    }
+  }
   // Fix data for Primer3
   if (sel == "primer3") {
     data["PRIMER_EXPLAIN_FLAG"] = "1";
@@ -3706,14 +3742,6 @@ function createSaveFileString(sel) {
           delete data[tag];
         }
       }
-    }
-    if (data.hasOwnProperty("PRIMER_PRODUCT_OPT_SIZE") &&
-        (data["PRIMER_PRODUCT_OPT_SIZE"] != "") && 
-        data.hasOwnProperty("P3P_TMP_PRODUCT_MIN_SIZE") &&
-        (data["P3P_TMP_PRODUCT_MIN_SIZE"] != "") && 
-        data.hasOwnProperty("P3P_TMP_PRODUCT_MAX_SIZE") &&
-        (data["P3P_TMP_PRODUCT_MAX_SIZE"] != "")) {
-       data["PRIMER_PRODUCT_SIZE_RANGE"] = data["P3P_TMP_PRODUCT_MIN_SIZE"] + "-" + data["P3P_TMP_PRODUCT_MAX_SIZE"];
     }
     // Handle the tasks
     if (data.hasOwnProperty("PRIMER_TASK") &&
