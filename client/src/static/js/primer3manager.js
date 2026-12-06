@@ -75,6 +75,12 @@ function initStorageListener() {
       }
       updateList();
     }
+    // A setting changed or was deleted ("Delete All Data") in another window
+    if (event.key === null) {
+      initSettings();
+    } else if (sett.hasOwnProperty(event.key)) {
+      getSettings(event.key);
+    }
   });
 }
 
@@ -89,7 +95,8 @@ function initPageButtons() {
   addClickListener('P3M_ACTION_DELETE_PAIR', deletePair);
   addClickListener('P3M_SELECT', changeOrderSelection);
   addClickListener('P3M_ACTION_RESET_SETTINGS', resetSettings);
-  addClickListener('P3M_ACTION_DELETE_ALL', clearLocalStorage);
+  addClickListener('P3M_ACTION_DELETE_ALL', deleteAllPrimers);
+  addClickListener('P3M_ACTION_DELETE_ALL_DATA', deleteAllData);
 }
 
 function addClickListener(elemId, func) {
@@ -141,12 +148,29 @@ function saveToLocalStorage() {
   localStorage.setItem("P3M_ALL_DATA", JSON.stringify(primerData));
 }
 
-function clearLocalStorage() {
-  localStorage.clear();
+// localStorage belongs to the whole host, which may serve other tools as
+// well: remove only the keys of Primer3Plus, never clear() all of it.
+// "Delete All Primers" removes the primer list and keeps the settings.
+function deleteAllPrimers() {
+  localStorage.removeItem("P3M_ALL_DATA");
   primerData = [];
   showPrimer = 0;
   updateList();
   browseTabFunctionality('P3P_TAB_MAIN');
+}
+
+// "Delete All Data" also removes the settings of the manager (the keys of
+// sett, the fields show the defaults again) and the flag P3M_NEW_DATA of the
+// main page
+function deleteAllData() {
+  localStorage.removeItem("P3M_NEW_DATA");
+  for (var tag in sett) {
+    if (sett.hasOwnProperty(tag)) {
+      localStorage.removeItem(tag);
+      setHtmlTagValue(tag, sett[tag]);
+    }
+  }
+  deleteAllPrimers();
 }
 
 function movePairUp() {
@@ -356,12 +380,17 @@ function resetSettings(elem) {
   setSettings("P3P_PRIMER_NAME_ACRONYM_SPACER", sett["P3P_PRIMER_NAME_ACRONYM_SPACER"]);
 }
 
+// A stored value counts even if it is empty: an empty spacer joins the parts
+// of a primer name without anything in between. A value the field cannot
+// show (a select without that option) gives the default.
 function getSettings(tag) {
-  if (localStorage.getItem(tag)) {
-    setHtmlTagValue(tag, localStorage.getItem(tag));
-  } else {
-    setHtmlTagValue(tag, sett[tag]);
+  var stored = localStorage.getItem(tag);
+  if (stored !== null) {
+    if (setHtmlTagValue(tag, stored)) {
+      return;
+    }
   }
+  setHtmlTagValue(tag, sett[tag]);
 }
 
 function setSettings(tag, value) {
@@ -556,7 +585,21 @@ function changeSelectedBox(count, elem) {
   saveToLocalStorage();
 }
 
+// The detail fields and "Add to Order" belong to the entry shown. An empty
+// list has none: put the fields back and say how to get primers.
+function noPrimerShown() {
+  if (showPrimer < primerData.length) {
+    return false;
+  }
+  add_message("warn", "Please load or send primers to Primer3Manager first.");
+  updateSelectedPrimer();
+  return true;
+}
+
 function changeOrderSelection() {
+  if (noPrimerShown()) {
+    return;
+  }
   if (document.getElementById('P3M_SELECT').checked) {
     primerData[showPrimer]['selected'] = "1";
   } else {
@@ -567,6 +610,9 @@ function changeOrderSelection() {
 }
 
 function changeSelectedPair(elem, id) {
+  if (noPrimerShown()) {
+    return;
+  }
   var value = getHtmlTagValue(elem);
   if (value !== null) {
     primerData[showPrimer][id] = value;
@@ -1032,17 +1078,7 @@ function loadTextFile(txt) {
   var message = "Primer3Manager loaded ";
   var newData = [];
   if (txt.match(/^>/) != null) {
-    // Read Fasta
-    var name = "";
-    for (var i = 0; i < fileLines.length; i++) {
-      if (fileLines[i].match(/^>/) !== null) {
-        name = fileLines[i].replace(/^>/, "");
-      } else {
-        if (fileLines[i].replace(/\n/, "") != "") {
-          newData.push({id: name.replace(/\n/, ""), forwardPrimer: fileLines[i].replace(/\n/, "")});
-        }
-      }
-    }
+    newData = readFastaEntries(fileLines);
     message += "Fasta file!";
   } else if (txt.match(/^\[/) != null) {
     // A JSON list as saveFileJson() writes it, in any formatting
@@ -1059,6 +1095,99 @@ function loadTextFile(txt) {
     return;
   }
   addLoadedEntries(newData, message);
+}
+
+// The kinds of primers in the order saveFileFasta() writes them, with the
+// setting that holds the acronym at the end of their names
+const P3M_FASTA_KINDS = [
+  {field: "forwardPrimer", acronym: "P3P_PRIMER_NAME_ACRONYM_LEFT"},
+  {field: "probe1", acronym: "P3P_PRIMER_NAME_ACRONYM_INTERNAL"},
+  {field: "reversePrimer", acronym: "P3P_PRIMER_NAME_ACRONYM_RIGHT"}
+];
+
+// Reads a FASTA file as saveFileFasta() writes it: the records <name>_F,
+// <name>_IN and <name>_R of one pair become one entry <name> again. A record
+// joins the last entry of its name only while that entry has no sequence in
+// this field or a later one, so two pairs of the same name stay apart. A name
+// without one of the acronyms is a left primer and keeps its whole name.
+function readFastaEntries(fileLines) {
+  var records = readFastaRecords(fileLines);
+  var entries = [];
+  var lastByName = new Map();
+  for (var i = 0; i < records.length; i++) {
+    var kind = fastaRecordKind(records[i].name);
+    var entry = null;
+    if ((kind.base != "") && lastByName.has(kind.base)) {
+      entry = lastByName.get(kind.base);
+      if (!fieldsFreeFrom(entry, kind.index)) {
+        entry = null;
+      }
+    }
+    if (entry === null) {
+      entry = {id: kind.base, forwardPrimer: "", probe1: "", reversePrimer: ""};
+      entries.push(entry);
+      lastByName.set(kind.base, entry);
+    }
+    entry[P3M_FASTA_KINDS[kind.index].field] = records[i].sequence;
+  }
+  return entries;
+}
+
+// The records of a FASTA file that hold a sequence. The name is the header
+// line without ">", the sequence all lines up to the next header line, with
+// the whitespace removed.
+function readFastaRecords(fileLines) {
+  var records = [];
+  var current = null;
+  for (var i = 0; i < fileLines.length; i++) {
+    var line = fileLines[i];
+    if (line.startsWith(">")) {
+      current = {name: line.substring(1).trim(), sequence: ""};
+      records.push(current);
+    } else if (current !== null) {
+      current.sequence += line.replace(/\s/g, "");
+    }
+  }
+  var withSequence = [];
+  for (var j = 0; j < records.length; j++) {
+    if (records[j].sequence != "") {
+      withSequence.push(records[j]);
+    }
+  }
+  return withSequence;
+}
+
+// The field a FASTA record fills: the kind whose acronym, with the spacer in
+// front, ends the name (the longest such ending, if several do). index points
+// into P3M_FASTA_KINDS, base is the name without the ending. A name without
+// such an ending is a left primer with its whole name.
+function fastaRecordKind(name) {
+  var acSpace = getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_SPACER");
+  var result = {index: 0, base: name};
+  var bestLength = 0;
+  for (var k = 0; k < P3M_FASTA_KINDS.length; k++) {
+    var acronym = getHtmlTagValue(P3M_FASTA_KINDS[k].acronym);
+    if (acronym == "") {
+      continue;
+    }
+    var ending = acSpace + acronym;
+    if ((name.length > ending.length) && name.endsWith(ending) && (ending.length > bestLength)) {
+      result = {index: k, base: name.slice(0, name.length - ending.length)};
+      bestLength = ending.length;
+    }
+  }
+  return result;
+}
+
+// True if the entry has no sequence in the field of P3M_FASTA_KINDS[index]
+// or in a later one
+function fieldsFreeFrom(entry, index) {
+  for (var k = index; k < P3M_FASTA_KINDS.length; k++) {
+    if (entry[P3M_FASTA_KINDS[k].field] != "") {
+      return false;
+    }
+  }
+  return true;
 }
 
 function getDateToday(sep) {
