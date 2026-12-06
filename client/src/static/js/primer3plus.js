@@ -353,8 +353,9 @@ function runPrefold() {
 
 function runAmplicon3() {
   var seq = getHtmlTagValue("SEQUENCE_TEMPLATE");
-  if (seq.length < 36) {
-    add_message("err","Amplicon3Plus requires a sequence > 36 bp.");
+  // The same minimum as on the server (amplicon3_core needs 20 bases)
+  if (seq.length < 20) {
+    add_message("err","Amplicon3Plus requires a sequence of at least 20 bp.");
     return;
   }
   // The same limit as on the server (MAX_TEMPLATE_LENGTH in server.py)
@@ -3431,6 +3432,25 @@ function splitBoulderLine(line) {
   return [tag, value];
 }
 
+// Sets a value read from a file or an upload. A select that does not offer
+// the value keeps its own (setHtmlTagValue() returns false), for example
+// PRIMER_TM_FORMULA=2 on Amplicon3Plus or an unknown library: say so, the
+// run then uses the value shown
+function setLoadedTagValue(tag, value) {
+  if (setHtmlTagValue(tag, value)) {
+    return;
+  }
+  var pageElement = document.getElementById(tag);
+  if (pageElement === null) {
+    return;
+  }
+  if (pageElement.tagName.toLowerCase() !== 'select') {
+    return;
+  }
+  add_message("warn", "Primer3Plus is unable to load " + tag + "=" + value.trim() +
+              ": this page does not offer it and uses " + tag + "=" + getHtmlTagValue(tag) + ".");
+}
+
 function loadP3File(limit,txt) {
   currSet = {};	
   txt = txt.replace(/\r\n/g, "\n");
@@ -3494,19 +3514,19 @@ function loadP3File(limit,txt) {
         }
         if (sel == "seq") {
           if (pair[0].startsWith("SEQUENCE_")) {
-            setHtmlTagValue(pair[0], pair[1]);
+            setLoadedTagValue(pair[0], pair[1]);
           }
         } else if (sel == "set") {
           // Older settings files may hold P3P_GB_* of another sequence: skip them
           if (pair[0].startsWith("PRIMER_") ||
               (pair[0].startsWith("P3P_") && !(pair[0].startsWith("P3P_GB_")))) {
-            setHtmlTagValue(pair[0], pair[1]);
+            setLoadedTagValue(pair[0], pair[1]);
           }
         } else {
-          setHtmlTagValue(pair[0], pair[1]);
+          setLoadedTagValue(pair[0], pair[1]);
         }
       } else if (sel == "res") {
-        setHtmlTagValue(pair[0], pair[1]);
+        setLoadedTagValue(pair[0], pair[1]);
         results[pair[0]] = pair[1];	      
       } else {
         if (!(pair[0].startsWith('P3_FILE_TYPE'))) {

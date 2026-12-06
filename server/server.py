@@ -1037,8 +1037,10 @@ def runa3():
                     # Input the server does not accept: Amplicon3 does not
                     # run, the page shows the message. The range checks
                     # also refuse values that are no number (None, nan).
-                    if len(dat_seq) < 36:
-                        return inputError("Sequence too short (< 36 bp).")
+                    # The minimum of amplicon3_core (AMP_MIN_LENGTH). It counts
+                    # only A, C, G and T and reports itself if N leave too few
+                    if len(dat_seq) < 20:
+                        return inputError("Sequence too short (< 20 bp).")
 
                     # The sequence goes to amplicon3_core as one argument,
                     # and Linux refuses arguments over 128 KiB
@@ -1061,14 +1063,18 @@ def runa3():
                     if dat_fact is None or not (0.0 <= dat_fact <= 10.0):
                         return inputError("DMSO factor must be 0.0 - 10.0.")
 
-                    if dat_form is None or not (0.0 <= dat_form <= 1000.0):
-                        return inputError("Formamide conc. must be 0.0 - 1000.0.")
+                    # Pure formamide is about 25.1 mol/l, the limit of
+                    # amplicon3_core and primer3_core
+                    if dat_form is None or not (0.0 <= dat_form <= 25.1):
+                        return inputError("Formamide conc. must be 0.0 - 25.1.")
 
-                    if dat_tp is None or not (0 <= dat_tp <= 1):
-                        return inputError("Table of thermodyn. parameters must be 0 or 1.")
+                    # amplicon3_core refuses the Breslauer parameters (0)
+                    # and the Owczarzy salt correction (2)
+                    if dat_tp is None or dat_tp != 1:
+                        return inputError("Table of thermodyn. parameters must be 1 (SantaLucia 1998).")
 
-                    if dat_sal is None or not (0 <= dat_sal <= 2):
-                        return inputError("Salt correction formula must be 0, 1 or 2.")
+                    if dat_sal is None or not (0 <= dat_sal <= 1):
+                        return inputError("Salt correction formula must be 0 or 1.")
 
                     if dat_mf is None or not (0 <= dat_mf <= 1):
                         return inputError("Tm calculation algorithm must be 0 or 1.")
