@@ -16,6 +16,9 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this Primer3Plus. If not, see <https://www.gnu.org/licenses/>.
 
+// axios and JSZip come from npm (package.json); Parcel bundles them
+import axios from "axios";
+
 const API_URL = process.env.API_URL
 const HELP_LINK_URL = process.env.HELP_LINK_URL
 const INDEX_LINK_URL = process.env.INDEX_LINK_URL
@@ -2734,7 +2737,9 @@ function getHtmlTagValue(tag) {
       return pageElement.options[pageElement.selectedIndex].value;
     }
     if (tagName === 'input') {
-      var type = pageElement.getAttribute('type').toLowerCase();
+      // The property, not the attribute: Parcel's HTML minifier removes
+      // type="text" as the default, and .type is "text" then
+      var type = pageElement.type;
       if (type == 'checkbox') {
         if (pageElement.checked == true) {
           return "1";
@@ -2750,7 +2755,7 @@ function getHtmlTagValue(tag) {
       }
     }
     if (debugMode > 1) {
-      add_message("warn","Unknown Type by " + tag + " get: " + pageElement.getAttribute('type'));
+      add_message("warn","Unknown Type by " + tag + " get: " + pageElement.type);
     }
   } else {
     if (debugMode > 1) {
@@ -2812,7 +2817,9 @@ function setHtmlTagValue(tag, value) {
       return false;
     }
     if (tagName === 'input') {
-      var type = pageElement.getAttribute('type').toLowerCase();
+      // The property, not the attribute: Parcel's HTML minifier removes
+      // type="text" as the default, and .type is "text" then
+      var type = pageElement.type;
       if (type == 'checkbox') {
         var uVal = parseInt(value);
         if (uVal != 0) {
@@ -2829,7 +2836,7 @@ function setHtmlTagValue(tag, value) {
       }
     }
     if (debugMode > 1) {
-      add_message("warn","Unknown Type by " + tag + " set: " + pageElement.getAttribute('type'));
+      add_message("warn","Unknown Type by " + tag + " set: " + pageElement.type);
     }
   } else {
     if (debugMode > 1) {

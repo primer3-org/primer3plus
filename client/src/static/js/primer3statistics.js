@@ -16,6 +16,9 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this Primer3Plus. If not, see <https://www.gnu.org/licenses/>.
 
+// axios and JSZip come from npm (package.json); Parcel bundles them
+import axios from "axios";
+
 const API_URL = process.env.API_URL
 
 var rawResults = "";

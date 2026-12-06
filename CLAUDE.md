@@ -44,6 +44,8 @@ npm run dev     # Parcel dev server on http://localhost:1234, reads .env.develop
 npm run build   # writes client/dist; needs client/.env.production (gitignored)
 ```
 
+The client needs Node 20 or later (rimraf 6; Parcel itself needs 16). The scripts import axios and JSZip from npm, so the pages in `client/src` only run through Parcel, not opened as files or from a plain web server.
+
 There are no automated tests, linters or CI. Two aids for manual testing:
 
 - `test-form.html` sends a GET to `http://localhost:3300/api/v1/upload` on the local server. The public servers are commented out; switch to them only on purpose.
@@ -81,6 +83,7 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
 
 - **Each form element's `id` is a Primer3 tag name**, for example `<input id="PRIMER_MAX_TM">`.
   - `getHtmlTagValue` and `setHtmlTagValue` in `primer3plus.js` read and write textareas, selects, checkboxes (`"0"`/`"1"`) and text or hidden inputs. `getHtmlTagValue` returns `null` for a tag without element; `saveGetTag()` returns the default value from `def` instead.
+  - They tell inputs apart by the property `element.type`, never by the attribute: Parcel's HTML minifier removes `type="text"` as the default value, and `getAttribute("type")` is then `null`. The same holds for the copies in `primer3manager.js`.
   - `linkHelpTags()` turns each `<a id="TAG_HELP">` into a link to `primer3plusHelp.html#TAG`, but only if `TAG` is in `def`. A label that names no tag, such as the row labels of the weight tables, is plain text.
 - **`server/settings_files/default_settings.json` defines which tags exist.**
   - Its `def` entry maps each tag to `[default, type]`. Every page fetches the file at startup and loops over `def` to fill, save and load the form.
@@ -202,7 +205,9 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
   - Give a new button or field an id and attach its listener with `addEventListener`, usually in an `init*()` function.
   - In HTML built as a string, use the `data-` attributes of the listeners described under "Rendering results" and in the manager entry above.
 - **Shared helpers are copied, not imported.** Each script has its own copy of the message, tab and tag-value functions, `escapeHtml()` and `saveFile`. `reverseComplement()` exists in `primer3manager.js` and, unused, in `primer3plus.js`: it turns ambiguity codes into their complementary code, so the length stays. When changing one, change every copy.
-- **Bundled libraries:** axios (`static/libs/axios-0.27.0.min.js`) loads as a classic script and provides a global `axios`. `static/js/jszip.js` is loaded with `require` by the manager. Neither comes from npm.
+- **Libraries from npm:** axios and JSZip are `dependencies` in `package.json`. `primer3plus.js` and `primer3statistics.js` start with `import axios from "axios";`, `primer3manager.js` with `import JSZip from "jszip";`, and Parcel bundles them. `npm audit` checks them.
+  - Parcel needs two Node polyfills as `devDependencies`: `buffer` for JSZip and `process` for axios (`process.nextTick`). Without them Parcel installs them on its own during the build and changes `package.json`.
+  - There is no Babel configuration. Parcel transpiles with SWC for the `browserslist` in `package.json`, and the code uses no `async` that would need a runtime.
 - **Tasks:** `PRIMER_TASK` drives the main page.
   - `showTaskSelection()` shows the description element `P3P_EXPLAIN_TASK_<TASK>` and calls `setTaskSelection()` to show or hide the region and primer inputs.
   - `createSaveFileString("primer3")` then drops the tags the task cannot use (for example regions for sequencing primers), adds `PRIMER_EXPLAIN_FLAG=1` and ends the record with `=`.

@@ -90,6 +90,10 @@ Setup and run the client
 
 The client requires a different terminal
 
+The client needs Node.js 20 or later. `sudo apt install npm` brings an older
+version on Ubuntu 22.04 and 24.04; `node --version` shows the installed one.
+Newer versions are available from NodeSource or with nvm.
+
 Install the dependencies:
 
 `cd PATH_TO_PRIMER3PLUS/primer3plus/client`
