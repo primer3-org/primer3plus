@@ -133,7 +133,11 @@ function loadSetFileFromServer() {
           // sequence included, starts from the defaults as with "Default"
           setHTMLParameters(defSet);
           loadP3File("set", res.data);
-          document.getElementById('P3P_DEBUG_TXT_INPUT').value = res.data;
+          // Not every page has the debug fields (primer3compareFiles.html has none)
+          var dbgIn = document.getElementById('P3P_DEBUG_TXT_INPUT');
+          if (dbgIn !== null) {
+            dbgIn.value = res.data;
+          }
           showGenomeBrowserState();
       }
     })
@@ -1061,11 +1065,17 @@ function processAmplicon3Data(){
     returnHTML = '<div class="p3p_section">\n<table>\n<colgroup>\n';
     returnHTML += '<col style="width: 5%">\n<col style="width: 20%">\n';
     returnHTML += '<col style="width: 25%">\n<col style="width: 50%">\n</colgroup>\n';
-    if (results.hasOwnProperty("AMPLICON_MELTPOINTS")) {
+    // amplicon3_core leaves out AMPLICON_MELTPOINTS if no melting point lies
+    // between 60 and 100 C, the range of its melting curve
+    if (results["AMPLICON_MELTPOINTS"]) {
       returnHTML += '<tr>\n<td></td>\n<td style="font-weight: bold; font-size: large;">Melting Temperature:</td>\n';
       returnHTML += '<td style="text-align: right;font-weight: bold;  font-size: large;">';
       returnHTML += escapeHtml(results["AMPLICON_MELTPOINTS"]).replace(/,/g, "&deg;C, ");
       returnHTML += '&deg;C</td>\n<td></td>\n</tr>\n';
+    } else {
+      returnHTML += '<tr>\n<td></td>\n<td style="font-weight: bold; font-size: large;">Melting Temperature:</td>\n';
+      returnHTML += '<td style="text-align: right;font-weight: bold;  font-size: large;">';
+      returnHTML += 'none between 60&deg;C and 100&deg;C</td>\n<td></td>\n</tr>\n';
     }
     if (results.hasOwnProperty("AMPLICON_PRODUCT_SIZE")) {
       returnHTML += '<tr>\n<td></td>\n<td>Amplicon Length:</td>\n<td style="text-align: right">';
@@ -1136,7 +1146,12 @@ function createSVG(amp_temp, amp_vals, melt) {
         winYend = parseFloat(amp_vals[i])
       }
     }
-    winYend = parseInt(winYend * 10 + 0.5) / 10.0;
+    // Round the top of the axis up to the next tenth, never down to 0: the
+    // y values are divided by it. The small offset keeps 0.3 at 0.3.
+    winYend = Math.ceil(winYend * 10 - 0.000001) / 10.0;
+    if (winYend < 0.1) {
+      winYend = 0.1;
+    }
   }
   // amplicon3_core calculates the curves from 60 to 100 C
   var tempMin = 60.0;
@@ -1386,7 +1401,7 @@ function uploadToPrimer3Manager(){
     }
   } else {
     for (var tag in results) {
-      if(tag.endsWith("_SEQUENCE")){
+      if (isPrimerSequenceTag(tag)) {
         // Add the name
         var nameKeyComplete = tag.split('_');
         var namePrimerType = nameKeyComplete[1];
@@ -1487,7 +1502,7 @@ function createResultsPrimerCheck(res) {
   if (res.hasOwnProperty("PRIMER_INTERNAL_0_SEQUENCE")) {
       type = "INTERNAL";
   }
-  res["PRIMER_" + type + "0_SELECTED"] = "1";
+  res["PRIMER_" + type + "_0_SELECTED"] = "1";
   var retHTML = createPrimer3ManagerBar();
   retHTML += '<div class="p3p_fit_to_table">\n<table>\n';
   retHTML += '  <colgroup>\n';
@@ -1497,13 +1512,13 @@ function createResultsPrimerCheck(res) {
   retHTML += '  <tr class="p3p_left_primer">\n';
   retHTML += '    <td class="p3p_oligo_cell">Oligo:</td>\n';
   retHTML += '    <td class="p3p_oligo_cell">';
-  retHTML += '<input id="PRIMER_' + type + '0_NAME" data-p3p-result="1" ';
+  retHTML += '<input id="PRIMER_' + type + '_0_NAME" data-p3p-result="1" ';
   retHTML += 'value="' + escapeHtml(res["PRIMER_" + type + "_0_NAME"]) + '" size="40" type="text"></td>\n';
   retHTML += '  </tr>\n';
   retHTML += '  <tr>\n';
   retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_SEQUENCE">Sequence:</a></td>\n';
   retHTML += '    <td class="p3p_oligo_cell">';
-  retHTML += '<input id="PRIMER_' + type + '0_SEQUENCE" data-p3p-result="1" ';
+  retHTML += '<input id="PRIMER_' + type + '_0_SEQUENCE" data-p3p-result="1" ';
   retHTML += 'value="' + escapeHtml(res["PRIMER_" + type + "_0_SEQUENCE"]) + '" size="90" type="text"></td>\n';
   retHTML += '  </tr>\n';
   retHTML += '  <tr>\n';
@@ -2198,7 +2213,11 @@ function divLongList (res, primerType) {
   while ((res.hasOwnProperty("PRIMER_" + primerType + "_" + counter)) && (counter < 500)) {
     var primerPos = res["PRIMER_" + primerType + "_" + counter].split(',');
     retHTML += '  <tr>\n    <td class="p3p_cell_long_list_l">';
-    retHTML += '<input id="PRIMER_' + primerType + "_" + counter + '_SELECTED" data-p3p-result="1" type="checkbox">&nbsp;';
+    retHTML += '<input id="PRIMER_' + primerType + "_" + counter + '_SELECTED" data-p3p-result="1" ';
+    if (res["PRIMER_" + primerType + "_" + counter + "_SELECTED"] == "1") {
+      retHTML += 'checked="checked" ';
+    }
+    retHTML += 'type="checkbox">&nbsp;';
     retHTML += '<input id="PRIMER_' + primerType + "_" + counter + '_NAME" data-p3p-result="1" ';
     retHTML += 'value="' + escapeHtml(res["PRIMER_" + primerType + "_" + counter + "_NAME"]) + '" size="10" type="text"></td>\n';
     retHTML += '    <td class="p3p_cell_long_list_l"><input id="PRIMER_' + primerType + "_" + counter + '_SEQUENCE" data-p3p-result="1" value="';
@@ -2314,6 +2333,13 @@ function resultFirstBase(res) {
   return formFirstBase();
 }
 
+// True for the sequence tag of a single primer in the results, such as
+// PRIMER_LEFT_0_SEQUENCE. Primer3 also returns input tags that end in
+// _SEQUENCE, for example SEQUENCE_START_CODON_SEQUENCE.
+function isPrimerSequenceTag(tag) {
+  return /^PRIMER_(LEFT|INTERNAL|RIGHT)_\d+_SEQUENCE$/.test(tag);
+}
+
 function calcP3PResultAdditions(){
   // Name the primers
   var acLeft  = saveGetTag("P3P_PRIMER_NAME_ACRONYM_LEFT");
@@ -2328,7 +2354,8 @@ function calcP3PResultAdditions(){
     seqName = "Primer";
   }
   if (results.hasOwnProperty("PRIMER_PAIR_NUM_RETURNED") && (parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) > 0 )) {
-    var seq = results["SEQUENCE_TEMPLATE"];
+    // Check Primers may run without a sequence: the pairs then have no amplicon
+    var seq = results["SEQUENCE_TEMPLATE"] || "";
     var fistBase = resultFirstBase(results);
     for (var pairCount = 0 ; pairCount < parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) ; pairCount++) {
       // Add the amplicons
@@ -2353,7 +2380,7 @@ function calcP3PResultAdditions(){
     }
   } else {
     for (var tag in results) {
-      if(tag.endsWith("_SEQUENCE")){
+      if (isPrimerSequenceTag(tag)) {
         // Add the name
         var nameKeyComplete = tag.split('_');
         var namePrimerType = nameKeyComplete[1];
@@ -2369,8 +2396,6 @@ function calcP3PResultAdditions(){
           nameKeyValue += acSpace + acOligo;
         } else if (namePrimerType == "LEFT") {
           nameKeyValue += acSpace + acLeft;
-        } else {
-          nameKeyValue += "??";
         }
         results[nameKeyName] = nameKeyValue;
         // Add select value
@@ -2659,7 +2684,9 @@ function getHtmlTagValue(tag) {
       if (tag == "SEQUENCE_TEMPLATE") {
         return cleanSeq(pageElement.value);
       }
-      return pageElement.value;
+      // A Boulder-IO value must stay on one line: quality values are often
+      // pasted with line breaks
+      return pageElement.value.replace(/\s+/g, " ").trim();
     }
     if (tagName === 'select') {
       return pageElement.options[pageElement.selectedIndex].value;
@@ -3620,14 +3647,14 @@ function runConvertFile() {
   var remTags = ["PRIMER_TASK", "SCRIPT_PRINT_INPUT", "SCRIPT_FIX_PRIMER_END", "SCRIPT_CONTAINS_JAVA_SCRIPT", 
                  "SCRIPT_SEQUENCING_REVERSE", "SCRIPT_DETECTION_USE_PRODUCT_SIZE", "SCRIPT_DETECTION_PRODUCT_MIN_SIZE",
                  "SCRIPT_DETECTION_PRODUCT_OPT_SIZE", "SCRIPT_DETECTION_PRODUCT_MAX_SIZE", "SERVER_PARAMETER_FILE"]
-  ret = ""
+  var ret = ""
   if (Object.keys(compFile1).length != 0) {
     for (var tag in compFile1) {
       if (remTags.includes(tag)) {
         continue;
       }
       if (tag == "SCRIPT_TASK") {
-        task = "generic"
+        var task = "generic"
         if (compFile1[tag] == "Cloning") {
           task = "pick_cloning_primers"
         }
@@ -4241,8 +4268,15 @@ function buttonResetDefault() {
   del_all_messages();	
   setHTMLParameters(defSet);
   showGenomeBrowserState();
-  document.getElementById('P3P_DEBUG_TXT_INPUT').value = "";
-  document.getElementById('P3P_DEBUG_TXT_OUTPUT').value = "";
+  // Not every page has the debug fields (primer3compareFiles.html has none)
+  var dbgIn = document.getElementById('P3P_DEBUG_TXT_INPUT');
+  if (dbgIn !== null) {
+    dbgIn.value = "";
+  }
+  var dbgOut = document.getElementById('P3P_DEBUG_TXT_OUTPUT');
+  if (dbgOut !== null) {
+    dbgOut.value = "";
+  }
   var serv = document.getElementById('P3P_SERVER_SETTINGS_FILE');
   if (serv !== null) {
     serv.selectedIndex = 0;

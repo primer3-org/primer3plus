@@ -4,9 +4,15 @@ Primer3Plus is a webinterface for Primer3
 Dependencies
 ------------
 
-Primer3Plus requires Primer3, please intall first:
+Primer3Plus requires Primer3 3.0, please install it first:
 
 `https://github.com/primer3-org/primer3`
+
+Older versions such as 2.6.1 do not work: the server reads the exit codes of
+Primer3 3.0, and the page sends empty values that older versions refuse.
+Running `make` in the `src/` folder of Primer3 builds `primer3_core` and
+`amplicon3_core`. The Primer3Prefold page also needs `hybrid-ss-min` from
+UNAFold.
 
 
 Install a local copy for testing
@@ -53,6 +59,19 @@ server with gunicorn behind nginx:
 - nginx passes the client address for the usage log with
   `proxy_set_header X-Real-IP $remote_addr;`, and its `proxy_read_timeout`
   must stay above 60 seconds.
+- nginx can send a Content-Security-Policy for the pages. They contain no
+  inline scripts, so the browser can refuse any script that was smuggled into
+  a page. Replace `https://api.example.org` with the address of the API
+  (`API_URL` in `client/.env.production`, without the path):
+
+  ```
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.example.org; form-action 'self' https://gear.embl.de https://blast.ncbi.nlm.nih.gov; frame-ancestors 'self'; base-uri 'self'; object-src 'none'" always;
+  ```
+
+  `form-action` lists where Primer3Manager sends primers ("Check Primer at
+  Primer3Plus" and "BLAST Primer at NCBI"). Check the built pages in a
+  browser after adding the header: its console reports anything the policy
+  blocks.
 
 Setup and run the client
 ------------------------

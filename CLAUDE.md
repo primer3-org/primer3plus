@@ -92,6 +92,12 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
   - `SEQUENCE_*` tags go into sequence files. `PRIMER_*` and `P3P_*` tags go into settings files.
   - `P3P_*` tags exist only in Primer3Plus and are never sent to Primer3. `createSaveFileString("primer3")` removes them. The server runs `primer3_core --strict_tags`, so any unknown tag makes the run fail. Give every new UI-only tag the `P3P_` prefix.
   - `P3_*` tags hold file metadata such as `P3_FILE_TYPE` and `P3_FILE_ID` and are never bound to the form.
+  - `P3P_TMP_*` tags are in `def` but never written to files: `createSaveFileString()` skips the prefix, and `loadP3File()` empties them when it loads a settings or complete file. They only fill other tags. Product Size Min/Max become `PRIMER_PRODUCT_SIZE_RANGE` (`productSizeMinMaxRange()`, only when Opt > 0).
+  - `P3P_GB_*` tags go only into complete files (`createSaveFileString("all")`). Loading a settings file skips them, since older settings files may hold those of another sequence.
+- **One `=` per line.** `splitBoulderLine()` splits a line at the first `=` and turns every further `=` into `_`. `loadP3File()` and `loadCompareFile()` use it, `createSaveFileString()` writes one `=` per line, and `/upload` does the same with `cleanBoulderText()`. The parsers of server replies still split at the first `=`.
+- **Loading resets the form.**
+  - A server settings file (`loadSetFileFromServer()`) and a complete file (`P3_FILE_TYPE=all`) first reset every tag to its default with `setHTMLParameters(defSet)`, the sequence included. A server settings file therefore only needs the tags it changes, and a complete file restores the saved state exactly.
+  - A sequence file (FASTA, GenBank, EMBL, text, Primer3Plus sequence file, Primer3 file with `SEQUENCE_TEMPLATE`) resets the tags in `SEQUENCE_POSITION_TAGS`: first base index, regions, junctions, pair-OK list, force positions, start codon position and quality values. Primers, oligo and overhangs stay.
 - **Primer3's output begins with a copy of its input record**, including lines it rejected, followed by the results. The client reads values such as `SEQUENCE_TEMPLATE` from this copy. Any code that parses the output also sees the lines the user sent.
 - **Adding a Primer3 tag** touches these places (commit 84915a4 is an example):
   - Primer3 itself must support the tag. The `primer3_core` on `PATH` has to be built from a Primer3 version that knows it, otherwise `--strict_tags` makes every run fail.
@@ -99,6 +105,7 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
   - The three legacy `*_default_settings.txt` files, which each list the tag with an explicit value.
   - An input and a `_HELP` anchor in `client/src/index.html`.
   - A help entry `<h3><a id="TAG">` in `primer3plusHelp.html`.
+  - A `SEQUENCE_` tag that holds positions or per-base values also goes into `SEQUENCE_POSITION_TAGS` in `primer3plus.js`.
 - **Checking that these stay in sync:** temporarily set `var debugMode = 2` in `primer3plus.js`. The page then warns about tags that have no form element or help anchor, and about `PRIMER_`/`SEQUENCE_` element ids that have no tag. The "Debug Information" checkbox only switches to level 1, which shows a tab with the raw Primer3 input and output.
 
 ### Server (`server/server.py`)
@@ -106,17 +113,30 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
 - **Run files:** all routes live under `/api/v1/`. Each run gets a uuid4 and writes its files to `data/<first 2 chars of uuid>/<prefix>_<uuid>_*`. The prefix is `p3p_` for Primer3, `prf_` for Prefold and `a3p_` for Amplicon3.
 - **Responses:**
   - Success is `{"outfile": "<Boulder-IO text>"}`. The server appends its own tags, such as `P3P_UUID`, `P3P_ERROR` and `P3P_GB_FILE`.
-  - Most errors are HTTP 400 with `{"errors": [{"title": ...}]}`. The client's axios `.catch` handlers read this shape, so new error paths should return it too.
-- **Primer3 input:** `runprimer3` removes `PRIMER_THERMODYNAMIC_PARAMETERS_PATH`. It also rewrites mispriming-library file names into absolute paths under `server/mispriming_lib/`.
+  - **Refused input** (over a limit, unknown library, a value that is no number) is answered by `inputError()`: HTTP 200 with `{"outfile": "P3P_ERROR=…"}` and no `P3P_UUID`. No program runs, and the page shows the message in its message area. Use it for every new check of user input.
+  - **Faults of the server itself** (a program is missing, `OSError`) are HTTP 400 with `{"errors": [{"title": ...}]}`. `httpError()` answers every other HTTP error in the same shape: 404, 405, 413 and unhandled exceptions (500). With the debugger on or `PROPAGATE_EXCEPTIONS` set, exceptions still reach the debugger or the test client.
+  - The client's `.catch` handlers read the message with `serverErrorText(error.response)`, copied in `primer3plus.js` and `primer3statistics.js`. Other replies become "HTTP <status>".
+  - `/loadServerData` answers an expired or invalid link with HTTP 400 and a message. `/getbed` answers a missing track with HTTP 404 and a short text for the genome browser.
+- **Primer3 input:** before `runprimer3` starts `primer3_core`, it:
+  - deletes every tag in `P3_FORBIDDEN_TAGS` (`P3_FILE_FLAG`, the thermodynamic parameter path, the k-mer list path and prefix, `PRIMER_MASK_TEMPLATE`) and every result tag (`P3_RESULT_TAG`), which Primer3's output copy of the input would otherwise show as results (`removeForbiddenTags()`);
+  - accepts only mispriming libraries listed in `misspriming_lib_files` and rewrites their names into absolute paths under `server/mispriming_lib/` (`rewriteLibraries()`);
+  - checks `MAX_TEMPLATE_LENGTH` (100,000 bp) and `MAX_NUM_RETURN` (100) in `checkP3Input()`. The client checks the same limits in `checkPrimer3Input()`; keep both in sync;
+  - limits `primer3_core` to `P3_MEMORY_LIMIT_MB` (250 MB) of address space.
+
+  Afterwards it reads Primer3 3.0's exit codes (`p3ExitMessage()`, for Amplicon3 `a3ExitMessage()`).
 - **Timeouts:** any external process still running after `KILLTIME` (60 s) is killed.
 - **Command-line arguments:** Prefold and Amplicon3 pass user values to UNAFold and `amplicon3_core` as command-line arguments. For each value:
-  - convert it with `float()` or `int()` before use;
-  - catch `ValueError`;
-  - on failure, answer with an `errors` reply (HTTP 400) instead of passing the text on.
+  - read it with `readNumber()`, which returns `None` for text that is no number;
+  - check its range written as `x is None or not (lo <= x <= hi)`, which also refuses `nan`;
+  - refuse a bad value with `inputError()`, never pass the text on.
+- **Prefold and Amplicon3 input:**
+  - Prefold folds only an included region that lies in the sequence and is at least 20 bp long; otherwise it answers `PREFOLD_REGION_ERROR`.
+  - For Amplicon3 an empty `SEQUENCE_MELTINGTEMP` means not set. The melting curve covers 60 to 100 °C. Without a melting point in that range `amplicon3_core` leaves out `AMPLICON_MELTPOINTS`, and the page says "none between 60°C and 100°C".
+  - `cleanSequence()` cleans their sequences like `cleanSeq()` in the client (see "Sequence box").
 - **UUID hand-off:**
   - `/upload` accepts GET or POST from outside sites such as the UCSC Genome Browser. It saves the tags it receives to `p3p_<uuid>_upload.txt` and redirects to `$URL_INDEX?UUID=<uuid>`. `URL_INDEX` defaults to `http://localhost:1234/index.html`.
-  - `/upload` keeps only names made of letters, digits and `_`. In values it replaces `=` and line breaks with `_` (`cleanBoulderText()`).
-  - On `index.html`, `checkForUUID()` then calls `/loadServerData`, which returns that upload file plus any saved input and output.
+  - `/upload` keeps only names made of letters, digits and `_`. In values it replaces `=` and line breaks with `_` (`cleanBoulderText()`). It drops a `P3P_GB_RETURN_PATH` on a host outside `GB_ALLOWED_HOSTS`.
+  - On `index.html`, `checkForUUID()` then calls `/loadServerData`, which returns that upload file plus any saved input and output. `readUuidFromAddress()` reads the UUID with `URLSearchParams`, so appended parameters such as `&fbclid=` do no harm, and checks its format.
   - Prefold uses the same route: it writes `p3p_<uuid>_upload.txt`, and its "Send to Primer3Plus" button opens `index.html?UUID=…`.
   - Links to results reuse the UUID. The page calls them "valid 3 days", but no cleanup script is in this repo.
 - **Usage logging:**
@@ -135,26 +155,43 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
   - `P3P_GB_DB` and `P3P_GB_RETURN_PATH`.
 
   On `index.html` the `P3P_GB_*` tags live in hidden inputs.
-- **Exon format:** `P3P_GB_EXONS` is a comma-separated list of `start-length` pairs, given as 0-based offsets into the genomic sequence.
-- **Loading:** `checkForUUID()`:
+- **Formats:** `P3P_GB_POSITION` is `chrom:start-end` with a 0-based start, as in BED. `P3P_GB_EXONS` is a comma-separated list of `start-length` pairs, given as 0-based offsets into the genomic sequence.
+- **Allowed hosts:** `GB_ALLOWED_HOSTS` lists the official UCSC servers. It exists in `server.py` and in `primer3plus.js`; keep both equal.
+- **Loading:** only an upload with `P3P_GB_POSITION` counts as a genome browser upload; for any other `checkForUUID()` empties `P3P_GB_EXONS`. For a genome browser upload it:
+  - merges adjacent exons and stores the cleaned list in `P3P_GB_EXONS` (`pocGenomeBrowserCleanORF()`), in every mode;
   - keeps the genomic sequence in `P3P_GB_RAW_SEQUENCE`;
-  - merges adjacent exons into `window.gb_exons` (`pocGenomeBrowserCleanORF()`);
-  - sets `PRIMER_FIRST_BASE_INDEX` to 0;
-  - if exons were sent, loads the spliced ORF.
-- **Buttons:** the Genome Browser buttons rebuild `SEQUENCE_TEMPLATE` from the raw sequence as one of:
+  - empties `P3P_GB_ORIENTATION` (default `+`) if the upload gave no strand;
+  - loads the spliced ORF if exons were sent, otherwise sets `SEQUENCE_FIRST_BASE_INDEX` as for the genomic sequence (below).
+- **Positions:** a session never changes `PRIMER_FIRST_BASE_INDEX`.
+  - The ORF modes set `SEQUENCE_FIRST_BASE_INDEX` to 1.
+  - The genomic sequence, one exon and an upload without exons set it to start + 1 (`genomeBrowserFirstBase()`). All positions on the page are then chromosome positions as UCSC shows them; the + 1 only turns the 0-based start into UCSC's 1-based display.
+- **Buttons:** they appear only when `P3P_GB_RAW_SEQUENCE` is filled and exons were sent. They rebuild `SEQUENCE_TEMPLATE` from the raw sequence as one of:
   - the spliced ORF, with the exon junctions as overlap positions;
   - the spliced ORF, with the exon junctions as targets;
-  - the genomic sequence with exons in upper case, which sets `P3P_GB_EXONS` to `-999`;
+  - the genomic sequence with exons in upper case;
   - the genomic sequence with one exon as target.
-- **Track:** after a run, `runprimer3` writes `p3p_<uuid>.bed`, which maps primer positions back through the exon offsets to genome coordinates. `-999` means no exon mapping and a one-base shift. UCSC fetches the track through `/getbed/<uuid>`, linked from the "Return to UCSC Genome Browser" button.
+
+  The old placeholder `-999` in `P3P_GB_EXONS` is gone; `loadP3File()` clears it from older files.
+- **Junctions:** a value in `SEQUENCE_OVERLAP_JUNCTION_LIST` is the base left of the junction, as in Primer3. This holds for `-` in the sequence box, the result view and the exon buttons.
+- **Session state:** a session lives only in the `P3P_GB_*` fields and `SEQUENCE_FIRST_BASE_INDEX`.
+  - `showGenomeBrowserState()` shows or hides the buttons and the info line `OUT_GB_INFO` (`showGenomeBrowserInfo()`: assembly, region counted from 1, strand if the upload sent one).
+  - `endGenomeBrowserSession()` empties these fields once another sequence arrives: any sequence file, or a change in the sequence box (`checkRegionsfromSeq()`) after which the template is neither the genomic sequence nor the spliced ORF (`isGenomeBrowserSequence()`, ignoring markers and case). The page then also resets the positions and reads the markers of the new sequence.
+  - Older complete files without `P3P_GB_RAW_SEQUENCE` are compared by the length of the region only.
+- **Track:** after a run, `runprimer3` writes `p3p_<uuid>.bed` with `createBedText()`. It:
+  - tells genomic sequence and ORF apart by the template length (length of the region or sum of the exons; `-999` from older pages still works for the genomic sequence);
+  - reads the first base index with `readFirstBaseIndex()` and `SEQUENCE_TEMPLATE` from the Primer3 output;
+  - writes BED12 with one block per exon and right primers on strand `-`;
+  - writes no track if the return address is not allowed, position or exon list cannot be read, or the sequence length does not fit the region (the user changed the sequence).
+
+  UCSC fetches the track through `/getbed/<uuid>`. The "Return to UCSC Genome Browser" button builds that address only when clicked (`genomeBrowserUrl()`).
 
 ### Client (`client/src/`)
 
 - **Pages in the build:** Parcel's only entry point is `index.html`. Parcel finds the other pages by following `<a href>` links, most of them on `primer3plusPackage.html`. A new page must be linked from an existing page, or it is left out of the build.
 - **Build-time variables:** Parcel fills in `process.env.API_URL`, `HELP_LINK_URL` and `INDEX_LINK_URL` from `.env.development` or `.env.production`. `primer3manager.js` does not use them; it hard-codes its upload URL.
 - **Which script runs on which page:**
-  - `primer3plus.js` serves `index.html`, `amplicon3plus.html`, `primer3prefold.html`, `primer3compareFiles.html` and `primer3plusAbout.html`. Each `init*()` function looks up its elements by id and does nothing if they are absent. Code in this file must therefore handle elements that don't exist on the current page.
-  - `primer3manager.js` stands alone. It keeps its primer list in `localStorage` under the key `P3M_ALL_DATA`, which `uploadToPrimer3Manager()` on the main page fills. It renders the list as the table `P3M_LIST_TABLE` inside the iframe `P3M_LIST`, with values escaped by `encodeForXml()`. `updateList()` rewrites the table and attaches its listeners every time: cells with `data-p3m-show` show that entry, checkboxes with `data-p3m-select` change the selection. `initPageButtons()`, `initPairFields()` and `initSettingFields()` connect the rest of the page. It exports FASTA, JSON and RDML.
+  - `primer3plus.js` serves `index.html`, `amplicon3plus.html`, `primer3prefold.html`, `primer3compareFiles.html` and `primer3plusAbout.html`. Each `init*()` function looks up its elements by id and does nothing if they are absent. Code in this file must therefore handle elements that don't exist on the current page. For example, the debug fields `P3P_DEBUG_TXT_INPUT`/`_OUTPUT` are missing on `primer3compareFiles.html` and `primer3plusAbout.html`.
+  - `primer3manager.js` stands alone. It keeps its primer list in `localStorage` under the key `P3M_ALL_DATA`, which `uploadToPrimer3Manager()` on the main page fills. Every entry that comes in passes through `cleanPrimerList()`: the stored list at start (`readStoredPrimers()`, which also writes the repaired list back) and every JSON, FASTA or RDML import (`addLoadedEntries()`). Afterwards an entry has exactly the fields in `P3M_ENTRY_FIELDS`, all of them text, and `selected` is `"1"` or `"0"`. Entries without a primer sequence are left out with a warning; entries without a name get the first free name `Unnamed_<n>`. Code that reads `primerData` relies on this, so a new field goes into `P3M_ENTRY_FIELDS`. The JSON import accepts any file that starts with `[`. It renders the list as the table `P3M_LIST_TABLE` inside the iframe `P3M_LIST`, with values escaped by `encodeForXml()`. `updateList()` rewrites the table and attaches its listeners every time: cells with `data-p3m-show` show that entry, checkboxes with `data-p3m-select` change the selection. `initPageButtons()`, `initPairFields()` and `initSettingFields()` connect the rest of the page. It exports FASTA, JSON and RDML.
   - `primer3statistics.js` serves the statistics page.
 - **The scripts load as ES modules** (`<script type="module">`). The code runs in strict mode, so assigning to an undeclared variable throws an error.
 - **No inline handlers or scripts.** Neither the pages nor HTML built in JS contain `on…=` attributes or inline `<script>`, so a Content-Security-Policy with `script-src 'self'` stays possible. The notice for browsers without JavaScript is a `<noscript>` block.
@@ -168,11 +205,16 @@ All data travels as Primer3 Boulder-IO text, one `TAG=VALUE` per line. This cove
   - A new task needs changes in all three places.
 - **Sequence box:**
   - The template may contain region markers: `<…>` excluded, `[…]` target, `{…}` included, and `-` for an overlap junction. `readRegionsfromSeq()` turns them into the region fields.
-  - `getHtmlTagValue("SEQUENCE_TEMPLATE")` returns only the letters `ACGTNacgtn`, so markers, numbers and other IUPAC codes are dropped.
-  - Region positions count from `PRIMER_FIRST_BASE_INDEX`.
+  - `getHtmlTagValue()` returns every other textarea, such as `SEQUENCE_QUALITY`, with runs of whitespace turned into single spaces: a Boulder-IO value must stay on one line.
+  - `getHtmlTagValue("SEQUENCE_TEMPLATE")` returns `cleanSeq()` of the box: `convertIupacBases()` turns ambiguity codes into N and U into T, then everything but `ACGTNacgtn` (markers, numbers, spaces) is dropped. `isSeqBase()` says which characters count as bases. `cleanSequence()` in `server.py` does the same for Prefold and Amplicon3; keep both in sync.
+  - Positions count from `SEQUENCE_FIRST_BASE_INDEX` if it is set, otherwise from `PRIMER_FIRST_BASE_INDEX`, as `p3_get_first_base_index()` does in Primer3. In the client `formFirstBase()` reads this for the form and `resultFirstBase(res)` for a result (falling back to the form); on the server `readFirstBaseIndex()` (BED track) and `runprefold` do it.
+  - `SEQUENCE_FIRST_BASE_INDEX` is one of the `SEQUENCE_POSITION_TAGS`, so it travels with sequence files. `loadP3File()` empties it for every file with `SEQUENCE_TEMPLATE`. Older files with a `PRIMER_FIRST_BASE_INDEX` other than 0 or 1 are converted by `convertOldFirstBaseIndex()`.
+  - `addSelDecoToSeq()` places each marker exactly once, before the base with the matching number.
 - **Rendering results:**
   - The response is parsed into the global object `results`.
-  - `calcP3PResultAdditions()` adds tags computed in the browser: `PRIMER_PAIR_<n>_AMPLICON`, `_NAME` and `_SELECTED`.
+  - `calcP3PResultAdditions()` adds tags computed in the browser: `PRIMER_PAIR_<n>_AMPLICON`, `_NAME` and `_SELECTED` for pairs, and `PRIMER_<LEFT|INTERNAL|RIGHT>_<n>_NAME` and `_SELECTED` for single primers. It and `uploadToPrimer3Manager()` take task and Sequence Id from the run (`resultOrFormTag()`), not from the form, and the first base index from `resultFirstBase()`.
+  - Loops over single primers test tags with `isPrimerSequenceTag()`: the copy of the input also holds tags that end in `_SEQUENCE`, such as `SEQUENCE_START_CODON_SEQUENCE`.
+  - "Check Primers" may run without a sequence. The results then hold no `SEQUENCE_TEMPLATE`, and pairs get an empty amplicon.
   - The `create*` functions build HTML strings, which are written into `#P3P_RESULTS_BOX` with `innerHTML`.
   - Every value from `results`, a file or the server that goes into such HTML text passes through `escapeHtml()`. Primer3 echoes its input, and links to results or uploads carry text from other people. Text that is not HTML is set with `textContent`.
   - Messages are plain text: `refresh_message()` escapes them. A message must not contain HTML, so write "°C", not "&deg;C".

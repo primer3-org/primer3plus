@@ -52,12 +52,7 @@ document.addEventListener("DOMContentLoaded", function() {
   initPageButtons();
   initPairFields();
   initSettingFields();
-  var clData = localStorage.getItem("P3M_ALL_DATA");
-  if (clData === null) {
-    primerData = [];
-  } else {
-    primerData = JSON.parse(clData);
-  }
+  primerData = readStoredPrimers();
   updateList();
 });
 
@@ -753,6 +748,152 @@ function saveFile(fileName,content, mime) {
 };
 
 // Functions to load the sequence and settings files
+// Every entry of the primer list has these fields, all of them text
+const P3M_ENTRY_FIELDS = ["id", "description", "selected", "forwardPrimer",
+                          "probe1", "reversePrimer", "amplicon"];
+
+// Reads the primer list from localStorage. Older versions of the main page
+// and unchecked imports may have stored broken entries: cleanPrimerList()
+// repairs them, and the repaired list replaces the stored one.
+function readStoredPrimers() {
+  var stored = localStorage.getItem("P3M_ALL_DATA");
+  if (stored === null) {
+    return [];
+  }
+  var rawList;
+  try {
+    rawList = JSON.parse(stored);
+  } catch (e) {
+    add_message("err", "Primer3Manager could not read the stored primer list!");
+    return [];
+  }
+  var cleaned = cleanPrimerList(rawList, []);
+  reportSkippedEntries(cleaned.skipped);
+  var cleanText = JSON.stringify(cleaned.entries);
+  if (cleanText != stored) {
+    localStorage.setItem("P3M_ALL_DATA", cleanText);
+  }
+  return cleaned.entries;
+}
+
+// Puts the entries read from a file in front of the list
+function addLoadedEntries(rawList, message) {
+  var cleaned = cleanPrimerList(rawList, primerData);
+  for (var i = 0 ; i < primerData.length ; i++) {
+    cleaned.entries.push(primerData[i]);
+  }
+  primerData = cleaned.entries;
+  add_message("mess", message);
+  reportSkippedEntries(cleaned.skipped);
+  showPrimer = 0;
+  updateList();
+  saveToLocalStorage();
+}
+
+// Makes a clean primer list out of the entries of a file or of localStorage:
+// - only objects become entries, with the fields of P3M_ENTRY_FIELDS as text;
+// - entries without any primer sequence are left out;
+// - entries without a name get a free name Unnamed_1, Unnamed_2, ...
+// otherEntries are the entries already in the list; their names are taken.
+// Returns the clean entries and the number of entries left out.
+function cleanPrimerList(rawList, otherEntries) {
+  var result = {entries: [], skipped: 0};
+  if (!Array.isArray(rawList)) {
+    return result;
+  }
+  for (var i = 0; i < rawList.length; i++) {
+    var entry = cleanPrimerEntry(rawList[i]);
+    if ((entry === null) || (!hasPrimerSequence(entry))) {
+      result.skipped++;
+    } else {
+      result.entries.push(entry);
+    }
+  }
+  nameUnnamedEntries(result.entries, otherEntries);
+  return result;
+}
+
+// A clean copy of one entry, or null if the value is no object
+function cleanPrimerEntry(raw) {
+  if ((raw === null) || (typeof raw !== "object") || Array.isArray(raw)) {
+    return null;
+  }
+  var entry = {};
+  for (var i = 0; i < P3M_ENTRY_FIELDS.length; i++) {
+    var field = P3M_ENTRY_FIELDS[i];
+    var value = "";
+    // call(): a file may hold a field named "hasOwnProperty"
+    if (Object.prototype.hasOwnProperty.call(raw, field)) {
+      value = fieldToText(raw[field]);
+    }
+    entry[field] = value;
+  }
+  if ((entry["selected"] == "1") || (entry["selected"] == "true")) {
+    entry["selected"] = "1";
+  } else {
+    entry["selected"] = "0";
+  }
+  if (entry["id"].trim() == "") {
+    entry["id"] = "";
+  }
+  return entry;
+}
+
+// Numbers and true/false become text, everything else (null, objects) ""
+function fieldToText(value) {
+  if (typeof value === "string") {
+    return value;
+  }
+  if ((typeof value === "number") || (typeof value === "boolean")) {
+    return String(value);
+  }
+  return "";
+}
+
+function hasPrimerSequence(entry) {
+  if (entry["forwardPrimer"].trim() != "") {
+    return true;
+  }
+  if (entry["probe1"].trim() != "") {
+    return true;
+  }
+  if (entry["reversePrimer"].trim() != "") {
+    return true;
+  }
+  return false;
+}
+
+// Gives each entry without a name the first free name Unnamed_1, Unnamed_2, ...
+function nameUnnamedEntries(entries, otherEntries) {
+  var takenNames = new Set();
+  addNamesToSet(takenNames, entries);
+  addNamesToSet(takenNames, otherEntries);
+  var number = 1;
+  for (var i = 0; i < entries.length; i++) {
+    if (entries[i]["id"] == "") {
+      while (takenNames.has("Unnamed_" + number)) {
+        number++;
+      }
+      entries[i]["id"] = "Unnamed_" + number;
+      takenNames.add(entries[i]["id"]);
+    }
+  }
+}
+
+function addNamesToSet(nameSet, entries) {
+  for (var i = 0; i < entries.length; i++) {
+    nameSet.add(entries[i]["id"]);
+  }
+}
+
+function reportSkippedEntries(count) {
+  if (count == 1) {
+    add_message("warn", "Primer3Manager left out 1 entry without a primer sequence.");
+  } else if (count > 1) {
+    add_message("warn", "Primer3Manager left out " + count + " entries without a primer sequence.");
+  }
+}
+
 function initLoadFile() {
   var pButton = document.getElementById('P3M_LOAD_FILE');
   if (pButton !== null) {
@@ -852,14 +993,7 @@ function loadRDMLContent(data) {
       newData.push(currSet);
     }
   }
-  for (var i = 0 ; i < primerData.length ; i++) {
-    newData.push(primerData[i]);
-  }
-  primerData = newData;
-  add_message("mess", "Primer3Manager loaded RDML file!");
-  showPrimer = 0;
-  updateList();
-  saveToLocalStorage();
+  addLoadedEntries(newData, "Primer3Manager loaded RDML file!");
 }
 
 function loadTextFile(txt) {
@@ -882,22 +1016,21 @@ function loadTextFile(txt) {
       }
     }
     message += "Fasta file!";
-  } else if (txt.match(/^\[\{/) != null) {
-    newData = JSON.parse(txt);
+  } else if (txt.match(/^\[/) != null) {
+    // A JSON list as saveFileJson() writes it, in any formatting
+    try {
+      newData = JSON.parse(txt);
+    } catch (e) {
+      add_message("err", "Primer3Manager could not read the JSON file!");
+      return;
+    }
     message += "JSON file!";
   } else {
     // Read file plain txt
     add_message("err","Primer3Manager could not read file! RDML files require the file name ending .rdml");
     return;
   }
-  for (var i = 0 ; i < primerData.length ; i++) {
-    newData.push(primerData[i]);
-  }
-  primerData = newData;
-  add_message("mess",message);
-  showPrimer = 0;
-  updateList();
-  saveToLocalStorage();
+  addLoadedEntries(newData, message);
 }
 
 function getDateToday(sep) {
