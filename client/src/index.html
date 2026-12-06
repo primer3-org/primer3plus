@@ -268,7 +268,7 @@
           </td>
           <td>
           </td>
-	  <td rowspan="6" id="P3P_SEQ_BOX_HELP" class="p3p_no_border_explain">
+	  <td rowspan="6" id="P3P_SEQ_BOX_EXPLAIN" class="p3p_no_border_explain">
             <div id="P3P_SEQ_EXPLAIN_EXCLUDED" style="display: none">
               Primer oligos may not overlap any region specified in this tag. The associated value 
               must be a space-separated list of start,length.<br>E.g. 401,7 68,3 forbids selection 
@@ -405,7 +405,7 @@
             &nbsp;&nbsp;<input size="30" id="SEQUENCE_PRIMER_REVCOMP" type="text">
           </td>
         </tr>
-        <tr id="P3P_VIS_PRIMER_BOXES">
+        <tr id="P3P_VIS_OVERHANG_BOXES">
           <td class="p3p_more_space p3p_blue">
             &nbsp;&nbsp;<a id="SEQUENCE_OVERHANG_LEFT_HELP">5' Overhang:</a>
             &nbsp;&nbsp;<input size="10" id="SEQUENCE_OVERHANG_LEFT" type="text">
@@ -903,7 +903,7 @@
         </colgroup>
         <tr>
           <td>
-            <a id="PRIMER_PRODUCT_TM_HELP">Product Tm</a>
+            Product Tm
           </td>
           <td>
             <a id="PRIMER_PRODUCT_MIN_TM_HELP">Min:</a>
@@ -925,16 +925,18 @@
         </tr>
         <tr>
           <td>
-            <a id="PRIMER_PRODUCT_SIZE_HELP">Product Size</a>
+            Product Size
           </td>
-          <td>Min: 
+          <td>
+            <a id="P3P_TMP_PRODUCT_MIN_SIZE_HELP">Min:</a>
             <input size="6" id="P3P_TMP_PRODUCT_MIN_SIZE" type="text">
           </td>
           <td>
             <a id="PRIMER_PRODUCT_OPT_SIZE_HELP">Opt:</a> 
             <input size="6" id="PRIMER_PRODUCT_OPT_SIZE" type="text">
           </td>
-          <td>Max: 
+          <td>
+            <a id="P3P_TMP_PRODUCT_MAX_SIZE_HELP">Max:</a>
             <input size="6" id="P3P_TMP_PRODUCT_MAX_SIZE" type="text">
           </td>
           <td>
@@ -1361,7 +1363,7 @@
         </colgroup>
         <tr>
           <td>
-            <a id="PRIMER_WT_SIZE_HELP">Size</a>
+            Size
           </td>
           <td>
             <a id="PRIMER_WT_SIZE_LT_HELP">Lt:</a>
@@ -1376,7 +1378,7 @@
             <input size="4" id="PRIMER_WT_SIZE_GT" type="text">
           </td>
           <td>
-            <a id="PRIMER_INTERNAL_WT_SIZE_HELP">Size</a>
+            Size
           </td>
           <td>
             <a id="PRIMER_INTERNAL_WT_SIZE_LT_HELP">Lt:</a>
@@ -1391,7 +1393,7 @@
             <input size="4" id="PRIMER_INTERNAL_WT_SIZE_GT" type="text">
           </td>
           <td>
-            <a id="PAIR_WT_PRODUCT_SIZE_HELP">Product Size</a>
+            Product Size
           </td>
           <td>
             <a id="PRIMER_PAIR_WT_PRODUCT_SIZE_LT_HELP">Lt:</a> 
@@ -1408,7 +1410,7 @@
         </tr>
         <tr>
           <td>
-            <a id="PRIMER_WT_TM_HELP">Tm</a>
+            Tm
           </td>
           <td>
             <a id="PRIMER_WT_TM_LT_HELP">Lt:</a>
@@ -1423,7 +1425,7 @@
             <input size="4" id="PRIMER_WT_TM_GT" type="text">
           </td>
           <td>
-            <a id="PRIMER_INTERNAL_WT_TM_HELP">Tm</a>
+            Tm
           </td>
           <td>
             <a id="PRIMER_INTERNAL_WT_TM_LT_HELP">Lt:</a>
@@ -1452,7 +1454,7 @@
         </tr>
         <tr>
           <td>
-            <a id="PRIMER_WT_BOUND_HELP">Bound</a>
+            Bound
           </td>
           <td>
             <a id="PRIMER_WT_BOUND_LT_HELP">Lt:</a>
@@ -1467,7 +1469,7 @@
             <input size="4" id="PRIMER_WT_BOUND_GT" type="text">
           </td>
           <td>
-            <a id="PRIMER_INTERNAL_WT_BOUND_HELP">Bound</a>
+            Bound
           </td>
           <td>
             <a id="PRIMER_INTERNAL_WT_BOUND_LT_HELP">Lt:</a>
@@ -1494,7 +1496,7 @@
         </tr>
         <tr>
           <td>
-            <a id="PRIMER_WT_GC_PERCENT_HELP">GC%</a> 
+            GC% 
           </td>
           <td>
             <a id="PRIMER_WT_GC_PERCENT_LT_HELP">Lt:</a>
@@ -1509,7 +1511,7 @@
             <input size="4" id="PRIMER_WT_GC_PERCENT_GT" type="text">
           </td>
           <td>
-            <a id="PRIMER_INTERNAL_WT_GC_PERCENT_HELP">GC%</a>
+            GC%
           </td>
           <td>
             <a id="PRIMER_INTERNAL_WT_GC_PERCENT_LT_HELP">Lt:</a>
@@ -1524,7 +1526,7 @@
             <input size="4" id="PRIMER_INTERNAL_WT_GC_PERCENT_GT" type="text">
           </td>
           <td>
-            <a id="PAIR_WT_PRODUCT_TM_HELP">Product Tm</a>
+            Product Tm
           </td>
           <td>
             <a id="PRIMER_PAIR_WT_PRODUCT_TM_LT_HELP">Lt:</a>

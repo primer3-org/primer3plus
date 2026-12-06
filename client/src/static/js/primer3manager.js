@@ -52,6 +52,7 @@ document.addEventListener("DOMContentLoaded", function() {
   init_message_buttons();
   initTabFunctionality();
   initSettings();
+  linkHelpTags();
   initLoadFile();	
   initPageButtons();
   initPairFields();
@@ -655,10 +656,12 @@ function saveAdd(count, tag, id) {
   setHtmlTagValue(tag, value);
 }
 
+// The settings of the manager are the keys of sett: each label
+// <a id="TAG_HELP"> links to the entry of TAG on the help page
 function linkHelpTags() {
-  var linkRoot =  ""; // `${HELP_LINK_URL}#`;
-  for (var tag in defSet) {
-    if (defSet.hasOwnProperty(tag)) {
+  var linkRoot = `${HELP_LINK_URL}#`;
+  for (var tag in sett) {
+    if (sett.hasOwnProperty(tag)) {
       var pageElement = document.getElementById(tag + '_HELP');
       if (pageElement !== null) {
         pageElement.href = linkRoot + tag;
@@ -1159,8 +1162,9 @@ function saveFileRdml() {
     if (primerData[i].hasOwnProperty('id') &&
         (primerData[i]['id'] != "")) {
       ret += "<target id='" + encodeForXml(targetIds[i]) + "'>\n";
-      if (primerData[i].hasOwnProperty('description') &&
-          (primerData[i]['description'] != "")) {
+      // RDML has no field for the selection: it is the ending of the
+      // description, which therefore is also written when it is empty
+      if ((primerData[i]['description'] != "") || (select != "")) {
         ret += "<description>" + encodeForXml(primerData[i]['description']) + select + "</description>\n";
       }
       ret += "<type>toi</type>\n";

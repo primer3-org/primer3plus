@@ -1073,7 +1073,7 @@ function processAmplicon3Data(){
       add_message("err", p3pErrLines[i]);
       returnHTML += escapeHtml(p3pErrLines[i]) + '<br />\n';
     }
-    returnHTML = '</p>\n';
+    returnHTML += '</p>\n';
   } else {
     returnHTML = '<div class="p3p_section">\n<table>\n<colgroup>\n';
     returnHTML += '<col style="width: 5%">\n<col style="width: 20%">\n';
@@ -1132,8 +1132,8 @@ function processAmplicon3Data(){
     if (results.hasOwnProperty("AMPLICON_DERIVATIVE_CURVE")) {
       amp_deriv = results["AMPLICON_DERIVATIVE_CURVE"].split(',');
     }
+    returnHTML += '</table>\n</div>\n';
   }
-  returnHTML += '</table>\n</div>\n';
   returnHTML += createSVG(amp_temp, amp_deriv, false);
   returnHTML += '<br /><br />\n';
   returnHTML += createSVG(amp_temp, amp_melt, true);
@@ -1279,15 +1279,25 @@ function processResData(){
   else {
     returnHTML += createResultsPrimerList(results, -2);
   }
-  returnHTML += '<div id="p3p_uuid_link">\n  Link to the results (valid 3 days): \n';
-  var linkAddr = INDEX_LINK_URL + "?UUID=" + encodeURIComponent(results["P3P_UUID"]);
-  returnHTML += '<a href="' + escapeHtml(linkAddr) + '">' + escapeHtml(linkAddr) + '</a>\n';
-  returnHTML += '</div>\n';
+  returnHTML += createResultLink(results);
   // Add statistics
   returnHTML += createPrimerStatistics(results);
 
 //  document.getElementById('P3P_DEBUG_TXT_OUTPUT').value = returnHTML;
   document.getElementById('P3P_RESULTS_BOX').innerHTML = returnHTML;
+}
+
+// The block with the link to the results of this run, "" for results
+// without P3P_UUID (a results file from elsewhere)
+function createResultLink(res) {
+  if (!res.hasOwnProperty("P3P_UUID")) {
+    return "";
+  }
+  var linkAddr = INDEX_LINK_URL + "?UUID=" + encodeURIComponent(res["P3P_UUID"]);
+  var retHTML = '<div id="p3p_uuid_link">\n  Link to the results (valid 3 days): \n';
+  retHTML += '<a href="' + escapeHtml(linkAddr) + '">' + escapeHtml(linkAddr) + '</a>\n';
+  retHTML += '</div>\n';
+  return retHTML;
 }
 
 function updateResultsElement(elm) {
@@ -1529,83 +1539,83 @@ function createResultsPrimerCheck(res) {
   retHTML += 'value="' + escapeHtml(res["PRIMER_" + type + "_0_NAME"]) + '" size="40" type="text"></td>\n';
   retHTML += '  </tr>\n';
   retHTML += '  <tr>\n';
-  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_SEQUENCE">Sequence:</a></td>\n';
+  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_SEQUENCE" target="p3p_help">Sequence:</a></td>\n';
   retHTML += '    <td class="p3p_oligo_cell">';
   retHTML += '<input id="PRIMER_' + type + '_0_SEQUENCE" data-p3p-result="1" ';
   retHTML += 'value="' + escapeHtml(res["PRIMER_" + type + "_0_SEQUENCE"]) + '" size="90" type="text"></td>\n';
   retHTML += '  </tr>\n';
   retHTML += '  <tr>\n';
-  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4">Length:</a></td>\n';
+  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4" target="p3p_help">Length:</a></td>\n';
   retHTML += '    <td class="p3p_oligo_cell">';
   var primerPos = res["PRIMER_" + type + "_0"].split(',');
   retHTML += escapeHtml(primerPos[1]);
   retHTML += ' bp</td>\n  </tr>\n';
   retHTML += '  <tr>\n';
-  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_TM">Tm:</a></td>\n';
+  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_TM" target="p3p_help">Tm:</a></td>\n';
   retHTML += '    <td class="p3p_oligo_cell">' + Number.parseFloat(res["PRIMER_" + type + "_0_TM"]).toFixed(1);
   retHTML += ' C</td>\n  </tr>\n';
   retHTML += '  <tr>\n';
-  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_GC_PERCENT">GC:</a></td>\n';
+  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_GC_PERCENT" target="p3p_help">GC:</a></td>\n';
   retHTML += '    <td class="p3p_oligo_cell">' + Number.parseFloat(res["PRIMER_" + type + "_0_GC_PERCENT"]).toFixed(1);
   retHTML += ' %</td>\n  </tr>\n';
   retHTML += '  <tr>\n';
-  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_SELF_ANY" + thAdd + ">Any Dimer:</a></td>\n';
+  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_SELF_ANY' + thAdd + '" target="p3p_help">Any Dimer:</a></td>\n';
   retHTML += '    <td class="p3p_oligo_cell">' + Number.parseFloat(res["PRIMER_" + type + "_0_SELF_ANY" + thAdd]).toFixed(1);
   retHTML += '</td>\n  </tr>\n';
-  retHTML += partCheckSecStruct(res, linkRoot, "PRIMER_" + type + "_0_SELF_ANY_STUCT", "PRIMER_" + type + "_4_SELF_ANY_STUCT", "Secondary Structure");
+  retHTML += partCheckSecStruct(res, linkRoot, "PRIMER_" + type + "_0_SELF_ANY_STRUCT", "PRIMER_" + type + "_4_SELF_ANY_STRUCT", "Secondary Structure");
   retHTML += '  <tr>\n';
-  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_SELF_END" + thAdd + ">End Dimer:</a></td>\n';
+  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_SELF_END' + thAdd + '" target="p3p_help">End Dimer:</a></td>\n';
   retHTML += '    <td class="p3p_oligo_cell">' + Number.parseFloat(res["PRIMER_" + type + "_0_SELF_END" + thAdd]).toFixed(1);
   retHTML += '</td>\n  </tr>\n';
-  retHTML += partCheckSecStruct(res, linkRoot, "PRIMER_" + type + "_0_SELF_END_STUCT", "PRIMER_" + type + "_4_SELF_END_STUCT", "Secondary Structure");
+  retHTML += partCheckSecStruct(res, linkRoot, "PRIMER_" + type + "_0_SELF_END_STRUCT", "PRIMER_" + type + "_4_SELF_END_STRUCT", "Secondary Structure");
   if (res.hasOwnProperty("PRIMER_" + type + "_0_TEMPLATE_MISPRIMING" + thTmAdd) &&
       (res["PRIMER_" + type + "_0_TEMPLATE_MISPRIMING" + thTmAdd] != "")) {
     retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot;
-    retHTML += 'PRIMER_RIGHT_4_TEMPLATE_MISPRIMING' + thTmAdd + '">Template Mispriming:</a></td>\n';
+    retHTML += 'PRIMER_RIGHT_4_TEMPLATE_MISPRIMING' + thTmAdd + '" target="p3p_help">Template Mispriming:</a></td>\n';
     retHTML += '<td class="p3p_oligo_cell">' + Number.parseFloat(res["PRIMER_" + type + "_0_TEMPLATE_MISPRIMING" + thTmAdd]).toFixed(1);
     retHTML += '</td>\n  </tr>\n';
   }
   if (res["PRIMER_THERMODYNAMIC_OLIGO_ALIGNMENT"] == "1") {
-    retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_HAIRPIN_TH">Hairpin:</a></td>\n';
+    retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_HAIRPIN_TH" target="p3p_help">Hairpin:</a></td>\n';
     retHTML += '    <td class="p3p_oligo_cell">' + Number.parseFloat(res["PRIMER_" + type + "_0_HAIRPIN_TH"]).toFixed(1);
     retHTML += '</td>\n  </tr>\n';
   }
-  retHTML += partCheckSecStruct(res, linkRoot, "PRIMER_" + type + "_0_HAIRPIN_STUCT", "PRIMER_" + type + "_4_HAIRPIN_STUCT", "Secondary Structure");
-  retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_END_STABILITY">3\' Stability:</a></td>\n';
+  retHTML += partCheckSecStruct(res, linkRoot, "PRIMER_" + type + "_0_HAIRPIN_STRUCT", "PRIMER_" + type + "_4_HAIRPIN_STRUCT", "Secondary Structure");
+  retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_END_STABILITY" target="p3p_help">3\' Stability:</a></td>\n';
   retHTML += '    <td class="p3p_oligo_cell">' + Number.parseFloat(res["PRIMER_" + type + "_0_END_STABILITY"]).toFixed(1);
   retHTML += ' &Delta;G</td>\n  </tr>\n  <tr>\n';
-  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_PENALTY">Penalty:</a></td>\n';
+  retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_PENALTY" target="p3p_help">Penalty:</a></td>\n';
   retHTML += '    <td class="p3p_oligo_cell">' + Number.parseFloat(res["PRIMER_" + type + "_0_PENALTY"]).toFixed(3);
   retHTML += '</td>\n  </tr>\n';
   // Now the optional fields
   if (res.hasOwnProperty("PRIMER_" + type + "_0_POSITION_PENALTY") &&
       (res["PRIMER_" + type + "_0_POSITION_PENALTY"] != "")) {
-    retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_POSITION_PENALTY">Position Penalty:</a></td>\n';
+    retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_POSITION_PENALTY" target="p3p_help">Position Penalty:</a></td>\n';
     retHTML += '    <td class="p3p_oligo_cell">' + Number.parseFloat(res["PRIMER_" + type + "_0_POSITION_PENALTY"]).toFixed(3);
     retHTML += '</td>\n  </tr>\n';
   }
   if (res.hasOwnProperty("PRIMER_" + type + "_0_LIBRARY_MISPRIMING") &&
       (res["PRIMER_" + type + "_0_LIBRARY_MISPRIMING"] != "")) {
     retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot;
-    retHTML += 'PRIMER_RIGHT_4_LIBRARY_MISPRIMING">Library Mispriming:</a></td>\n';
+    retHTML += 'PRIMER_RIGHT_4_LIBRARY_MISPRIMING" target="p3p_help">Library Mispriming:</a></td>\n';
     retHTML += '   <td class="p3p_oligo_cell">' + escapeHtml(res["PRIMER_" + type + "_0_LIBRARY_MISPRIMING"]) + '</td>\n  </tr>\n';
   }
   if (res.hasOwnProperty("PRIMER_" + type + "_0_LIBRARY_MISHYB") &&
       (res["PRIMER_" + type + "_0_LIBRARY_MISHYB"] != "")) {
     retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot;
-    retHTML += 'PRIMER_INTERNAL_4_LIBRARY_MISHYB">Library Mishyb:</a></td>\n';
+    retHTML += 'PRIMER_INTERNAL_4_LIBRARY_MISHYB" target="p3p_help">Library Mishyb:</a></td>\n';
     retHTML += '   <td class="p3p_oligo_cell">' + escapeHtml(res["PRIMER_" + type + "_0_LIBRARY_MISHYB"]) + '</td>\n  </tr>\n';
   }
   if (res.hasOwnProperty("PRIMER_" + type + "_0_MIN_SEQ_QUALITY") &&
       (res["PRIMER_" + type + "_0_MIN_SEQ_QUALITY"] != "")) {
     retHTML += '     <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot;
-    retHTML += 'PRIMER_RIGHT_4_MIN_SEQ_QUALITY">Min Seq Quality:</a></td>\n';
+    retHTML += 'PRIMER_RIGHT_4_MIN_SEQ_QUALITY" target="p3p_help">Min Seq Quality:</a></td>\n';
     retHTML += '   <td class="p3p_oligo_cell">' + escapeHtml(res["PRIMER_" + type + "_0_MIN_SEQ_QUALITY"]) + '</td>\n  </tr>\n';
   }
   if (res.hasOwnProperty("PRIMER_" + type + "_0_PROBLEMS") &&
       (res["PRIMER_" + type + "_0_PROBLEMS"] != "")) {
     retHTML += '     <tr>\n    <td class="p3p_oligo_cell_problem"><a href="' + linkRoot;
-    retHTML += 'PRIMER_RIGHT_4_PROBLEMS">Problems:</a></td>\n';
+    retHTML += 'PRIMER_RIGHT_4_PROBLEMS" target="p3p_help">Problems:</a></td>\n';
     retHTML += '   <td class="p3p_oligo_cell_problem">';
     retHTML += escapeHtml(res["PRIMER_" + type + "_0_PROBLEMS"]) + '</td>\n  </tr>\n';
   }
@@ -1619,11 +1629,8 @@ function partCheckSecStruct(res, linkRoot, tag, help, description) {
   if (res.hasOwnProperty(tag) && (res[tag] != "")) {
       retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot;
       retHTML += help + '" target="p3p_help">' + description + ':</a></td>\n<td class="p3p_oligo_cell"><pre>\n';
-      var secStr = escapeHtml(res[tag]);
-      secStr = secStr.replace(/\\n/g, "\n");
-      secStr = secStr.replace(/U\+25(\d\d)/g, "&#x25$1;");
-      retHTML += secStr + '</pre></td>\n';
-      retHTML += '  </tr>\n  </tr>\n';
+      retHTML += secStructHtml(res[tag], "\n") + '</pre></td>\n';
+      retHTML += '  </tr>\n';
     }
   return retHTML;
 }
@@ -1679,6 +1686,7 @@ function createResultsDetection(res){
 function changeFirstPrimerPair() {
   selectedPrimerPair = 0;
   var returnHTML = createResultsDetection(results);
+  returnHTML += createResultLink(results);
   returnHTML += createPrimerStatistics(results);
   document.getElementById('P3P_RESULTS_BOX').innerHTML = returnHTML;
 }
@@ -1686,6 +1694,7 @@ function changeFirstPrimerPair() {
 function changeSelectedPrimerPair(it) {
   selectedPrimerPair = selectedPrimerPair + it;
   var returnHTML = createResultsDetection(results);
+  returnHTML += createResultLink(results);
   returnHTML += createPrimerStatistics(results);
   document.getElementById('P3P_RESULTS_BOX').innerHTML = returnHTML;
 }
@@ -1693,6 +1702,7 @@ function changeSelectedPrimerPair(it) {
 function changeLastPrimerPair(it) {
   selectedPrimerPair = it;
   var returnHTML = createResultsDetection(results);
+  returnHTML += createResultLink(results);
   returnHTML += createPrimerStatistics(results);
   document.getElementById('P3P_RESULTS_BOX').innerHTML = returnHTML;
 }
@@ -1793,7 +1803,7 @@ function createPrimerBox(res, nr) {
 
   retHtml += '  <tr class="p3p_primer_pair">\n';
   retHtml += '    <td colspan="4" class="p3p_pair_box_cell_s"><strong>Pair:</strong>&nbsp;&nbsp;&nbsp;\n';
-  retHtml += '      <a href="' + linkRoot + 'PRIMER_PAIR_4_PRODUCT_SIZE">Product Size:</a>&nbsp;\n';
+  retHtml += '      <a href="' + linkRoot + 'PRIMER_PAIR_4_PRODUCT_SIZE" target="p3p_help">Product Size:</a>&nbsp;\n';
   retHtml += '&nbsp;' + escapeHtml(res["PRIMER_PAIR_" + nr + "_PRODUCT_SIZE"]) + ' bp</td>\n';
   retHtml += '    <td class="p3p_pair_box_cell_s">' + productTM + '</td>\n';
   retHtml += '    <td class="p3p_pair_box_cell_s">' + productOligDiff + '</td>\n';
@@ -1803,10 +1813,10 @@ function createPrimerBox(res, nr) {
   retHtml += '    <td class="p3p_pair_box_cell_s">' + productToA + '</td>\n';
   retHtml += '    <td class="p3p_pair_box_cell_s">' + pairPenalty + '</td>\n';
   retHtml += '  </tr>\n';
-  retHtml += partBoxSecStruct(res, linkRoot, "PRIMER_PAIR_" + nr + "_COMPL_ANY_STUCT",
-                              "PRIMER_PAIR_4_COMPL_ANY_STUCT", "Compl Any Secondary Structure");
-  retHtml += partBoxSecStruct(res, linkRoot, "PRIMER_PAIR_" + nr + "_COMPL_END_STUCT",
-                              "PRIMER_PAIR_4_COMPL_END_STUCT", "Compl End Secondary Structure");
+  retHtml += partBoxSecStruct(res, linkRoot, "PRIMER_PAIR_" + nr + "_COMPL_ANY_STRUCT",
+                              "PRIMER_PAIR_4_COMPL_ANY_STRUCT", "Compl Any Secondary Structure");
+  retHtml += partBoxSecStruct(res, linkRoot, "PRIMER_PAIR_" + nr + "_COMPL_END_STRUCT",
+                              "PRIMER_PAIR_4_COMPL_END_STRUCT", "Compl End Secondary Structure");
   retHtml += '</table>\n';
   retHtml += '</div>\n';
   return retHtml;
@@ -1842,8 +1852,9 @@ function partPrimerData(res, nr, type) {
     var primerPos = res["PRIMER_" + type + "_" + nr].split(',');
     var primerTM  = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_TM"]).toFixed(1);
     var primerBound = "--";
-    if (res.hasOwnProperty("PRIMER_" + type + "_" + nr + "_BOUND" + thTmAdd)) {
-      primerBound = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_BOUND" + thTmAdd]).toFixed(3);
+    // Primer3 writes PRIMER_<TYPE>_<n>_BOUND without _TH in both alignment modes
+    if (res.hasOwnProperty("PRIMER_" + type + "_" + nr + "_BOUND")) {
+      primerBound = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_BOUND"]).toFixed(3);
     }
     var primerGC  = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_GC_PERCENT"]).toFixed(1);
     var primerAny = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_SELF_ANY" + thAdd]).toFixed(1);
@@ -1887,7 +1898,7 @@ function partPrimerData(res, nr, type) {
     retHTML += 'PRIMER_RIGHT_4_TEMPLATE_MISPRIMING' + thTmAdd +'" target="p3p_help">TB:</a> ' + primerTemplateBinding + '</td>\n';
     retHTML += '    <td class="p3p_pair_box_cell_s">';
     if (res["PRIMER_THERMODYNAMIC_OLIGO_ALIGNMENT"] == "1") {
-      retHTML += '<a href="' + linkRoot + 'PRIMER_RIGHT_4_HAIRPIN_TH">HP:</a> ' + primerHairpin;
+      retHTML += '<a href="' + linkRoot + 'PRIMER_RIGHT_4_HAIRPIN_TH" target="p3p_help">HP:</a> ' + primerHairpin;
     }
     retHTML += '</td>\n';
     retHTML += '    <td class="p3p_pair_box_cell_s">';
@@ -1904,12 +1915,12 @@ function partPrimerData(res, nr, type) {
     retHTML += 'PRIMER_RIGHT_4_PENALTY" target="p3p_help">Penalty:</a> ' + primerPenalty + '</td>\n';
     retHTML += '  </tr>\n';
 
-    retHTML += partBoxSecStruct(res, linkRoot, "PRIMER_" + type + "_" + nr + "_SELF_ANY_STUCT",
-                                "PRIMER_RIGHT_4_SELF_ANY_STUCT", "Self Any Secondary Structure");
-    retHTML += partBoxSecStruct(res, linkRoot, "PRIMER_" + type + "_" + nr + "_SELF_END_STUCT",
-                                "PRIMER_RIGHT_4_SELF_END_STUCT", "Self End Secondary Structure");
-    retHTML += partBoxSecStruct(res, linkRoot, "PRIMER_" + type + "_" + nr + "_HAIRPIN_STUCT",
-                                "PRIMER_RIGHT_4_HAIRPIN_STUCT", "Hairpin Secondary Structure");
+    retHTML += partBoxSecStruct(res, linkRoot, "PRIMER_" + type + "_" + nr + "_SELF_ANY_STRUCT",
+                                "PRIMER_RIGHT_4_SELF_ANY_STRUCT", "Self Any Secondary Structure");
+    retHTML += partBoxSecStruct(res, linkRoot, "PRIMER_" + type + "_" + nr + "_SELF_END_STRUCT",
+                                "PRIMER_RIGHT_4_SELF_END_STRUCT", "Self End Secondary Structure");
+    retHTML += partBoxSecStruct(res, linkRoot, "PRIMER_" + type + "_" + nr + "_HAIRPIN_STRUCT",
+                                "PRIMER_RIGHT_4_HAIRPIN_STRUCT", "Hairpin Secondary Structure");
 
     if ((res.hasOwnProperty("PRIMER_" + type + "_" + nr + "_POSITION_PENALTY") &&
         (res["PRIMER_" + type + "_" + nr + "_POSITION_PENALTY"] != "")) ||
@@ -1967,16 +1978,24 @@ function partPrimerData(res, nr, type) {
   return retHTML;
 }
 
+// A secondary structure from Primer3 (PRIMER_..._STRUCT) as HTML for a <pre>.
+// Primer3 writes line breaks as "\n", box characters as "U+25xx" and the
+// degree sign as "&deg;": escape the text first, then put these back.
+function secStructHtml(text, newline) {
+  var ret = escapeHtml(text);
+  ret = ret.replace(/\\n/g, newline);
+  ret = ret.replace(/U\+25(\d\d)/g, "&#x25$1;");
+  ret = ret.replace(/&amp;deg;/g, "&deg;");
+  return ret;
+}
+
 function partBoxSecStruct(res, linkRoot, tag, help, description) {
   var retHTML = "";
   if (res.hasOwnProperty(tag) && (res[tag] != "")) {
       retHTML += '  <tr>\n';
       retHTML += '    <td colspan="12" class="p3p_pair_box_cell">';
       retHTML += '<a href="' + linkRoot + help + '" target="p3p_help">' + description + ':</a><br />\n<pre>\n   ';
-      var secStr = escapeHtml(res[tag]);
-      secStr = secStr.replace(/\\n/g, "\n   ");
-      secStr = secStr.replace(/U\+25(\d\d)/g, "&#x25$1;");
-      retHTML += secStr + '</pre></td>\n';
+      retHTML += secStructHtml(res[tag], "\n   ") + '</pre></td>\n';
       retHTML += '  </tr>\n';
     }
   return retHTML;
@@ -2180,7 +2199,7 @@ function createResultsPrimerList (res, printSeqStyle) {
 }
 
 function divLongList (res, primerType) {
-  var linkRoot = `{HELP_LINK_URL}#`;
+  var linkRoot = `${HELP_LINK_URL}#`;
   var thAdd = "";
   if (res["PRIMER_THERMODYNAMIC_OLIGO_ALIGNMENT"] == "1") {
   	  thAdd = "_TH";
@@ -2206,21 +2225,21 @@ function divLongList (res, primerType) {
   retHTML += '  <tr>\n';
   retHTML += '    <td class="p3p_cell_long_list_l">&nbsp; &nbsp; &nbsp; &nbsp; Name</td>\n';
   retHTML += '    <td class="p3p_cell_long_list_l">Sequence</td>\n';
-  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4">Start</a></td>\n';
-  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4">Length</a></td>\n';
-  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4_TM">Tm</a></td>\n';
-  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4_GC_PERCENT">GC %</a></td>\n';
-  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4_SELF_ANY' + thAdd + '">Any</a></td>\n';
-  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4_SELF_END' + thAdd + '">End</a></td>\n';
-  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4_TEMPLATE_MISPRIMING' + thAdd + '">TB</a></td>\n';
+  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4" target="p3p_help">Start</a></td>\n';
+  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4" target="p3p_help">Length</a></td>\n';
+  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4_TM" target="p3p_help">Tm</a></td>\n';
+  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4_GC_PERCENT" target="p3p_help">GC %</a></td>\n';
+  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4_SELF_ANY' + thAdd + '" target="p3p_help">Any</a></td>\n';
+  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4_SELF_END' + thAdd + '" target="p3p_help">End</a></td>\n';
+  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4_TEMPLATE_MISPRIMING' + thTmAdd + '" target="p3p_help">TB</a></td>\n';
   retHTML += '    <td class="p3p_cell_long_list_r">'
   if (primerType != "INTERNAL") {
-    retHTML += '<a href="' + linkRoot + 'PRIMER_RIGHT_4_END_STABILITY">3\' Stab</a>';
+    retHTML += '<a href="' + linkRoot + 'PRIMER_RIGHT_4_END_STABILITY" target="p3p_help">3\' Stab</a>';
   } else {
     retHTML += '<a href="' + linkRoot + 'PRIMER_INTERNAL_4_REVERSE_COMPLEMENTED" target="p3p_help">Rev</a> ';
   }
   retHTML += '</td>\n';
-  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4_PENALTY">Penalty</a></td>\n';
+  retHTML += '    <td class="p3p_cell_long_list_r"><a href="' + linkRoot + 'PRIMER_RIGHT_4_PENALTY" target="p3p_help">Penalty</a></td>\n';
   retHTML += '  </tr>\n';
   var counter = 0;
   while ((res.hasOwnProperty("PRIMER_" + primerType + "_" + counter)) && (counter < 500)) {
@@ -2361,8 +2380,10 @@ function calcP3PResultAdditions(){
   var acSpace = saveGetTag("P3P_PRIMER_NAME_ACRONYM_SPACER");
   var seqName = resultOrFormTag("SEQUENCE_ID");
   var task    = resultOrFormTag("PRIMER_TASK");
-  if (seqName.length > 2 ) {
-    seqName = seqName.replace(/ /, "_");
+  // Every run of whitespace becomes "_": names go into files and exports
+  seqName = seqName.trim();
+  if (seqName.length > 0) {
+    seqName = seqName.replace(/\s+/g, "_");
   } else {
     seqName = "Primer";
   }
@@ -2600,6 +2621,13 @@ function linkHelpTags() {
     var all_elements = document.querySelectorAll('*[id]');
     for (var i = 0; i < all_elements.length; ++i) {
       var id_s = all_elements[i].id;
+      // A label <a id="TAG_HELP"> only becomes a link if TAG is in def
+      if (id_s.endsWith("_HELP") && (all_elements[i].tagName.toLowerCase() == "a")) {
+        var helpTag = id_s.slice(0, -("_HELP".length));
+        if (!defSet.hasOwnProperty(helpTag)) {
+          add_message("warn","No tag for help element " + id_s + "!");
+        }
+      }
       if ((id_s.startsWith("SEQUENCE_")) || (id_s.startsWith("PRIMER_")) || 
           (id_s.startsWith("P3_"))) {
           if (ignore_tags.includes(id_s)) {
@@ -2677,7 +2705,8 @@ function saveGetTag(tag){
   var res = getHtmlTagValue(tag);
   if (res === null) {
     if (defSet.hasOwnProperty(tag)) {
-      return defSet[tag];
+      // defSet holds [default value, type]
+      return defSet[tag][0];
     } else {
       return null;
     }       
@@ -3414,6 +3443,9 @@ function loadP3File(limit,txt) {
       sel = "res";
       message += "results from Primer3Plus file";
       results = {};
+      // Show the first pair, as after a run: the file may hold fewer pairs
+      // than the pair shown before
+      selectedPrimerPair = 0;
     } else {
       sel = "all";
       message += "all information from Primer3Plus file";
@@ -3987,6 +4019,15 @@ function createSaveFileString(sel) {
         delete data["SEQUENCE_PRIMER_REVCOMP"];
       }
     }
+    // Overhangs hidden by the task stay in the form, but Primer3 does not get them
+    if (data.hasOwnProperty("PRIMER_TASK") && !taskUsesOverhangs(data["PRIMER_TASK"])) {
+      if (data.hasOwnProperty("SEQUENCE_OVERHANG_LEFT")) {
+        delete data["SEQUENCE_OVERHANG_LEFT"];
+      }
+      if (data.hasOwnProperty("SEQUENCE_OVERHANG_RIGHT")) {
+        delete data["SEQUENCE_OVERHANG_RIGHT"];
+      }
+    }
     if (data.hasOwnProperty("PRIMER_TASK") &&
         (data["PRIMER_TASK"] == "check_primers")) {
       data["PRIMER_PICK_ANYWAY"] = "1";
@@ -4270,6 +4311,7 @@ function showTaskSelection() {
   }
   var x = task.selectedIndex;
   var id = "P3P_EXPLAIN_TASK_" + task.options[x].value.toUpperCase();
+  var overhangState = taskUsesOverhangs(task.options[x].value);
   if ((prevSelectedTab != "") && document.getElementById(prevSelectedTab)) {
     document.getElementById(prevSelectedTab).style.display="none"; 
   }
@@ -4278,23 +4320,33 @@ function showTaskSelection() {
     document.getElementById(id).style.display="inline";
     document.getElementById("P3P_ACTION_RUN_PRIMER3").value = "Pick Primers";	  
     if (id == "P3P_EXPLAIN_TASK_CHECK_PRIMERS") {
-      setTaskSelection(false,false,false,false,false,false,true);
+      setTaskSelection(false,false,false,false,false,false,true,overhangState);
       document.getElementById("P3P_ACTION_RUN_PRIMER3").value = "Check Primer";
     } else if (id == "P3P_EXPLAIN_TASK_GENERIC") {
-      setTaskSelection(true,true,true,true,true,true,true);
+      setTaskSelection(true,true,true,true,true,true,true,overhangState);
     } else if (id == "P3P_EXPLAIN_TASK_PICK_SEQUENCING_PRIMERS") {
-      setTaskSelection(true,false,true,false,false,false,false);
+      setTaskSelection(true,false,true,false,false,false,false,overhangState);
     } else if (id == "P3P_EXPLAIN_TASK_PICK_CLONING_PRIMERS") {
-      setTaskSelection(true,false,false,true,false,false,false);
+      setTaskSelection(true,false,false,true,false,false,false,overhangState);
     } else if (id == "P3P_EXPLAIN_TASK_PICK_DISCRIMINATIVE_PRIMERS") {
-      setTaskSelection(true,false,true,false,false,false,false);
+      setTaskSelection(true,false,true,false,false,false,false,overhangState);
     } else if (id == "P3P_EXPLAIN_TASK_PICK_PRIMER_LIST") {
-      setTaskSelection(true,true,true,true,true,true,false);
+      setTaskSelection(true,true,true,true,true,true,false,overhangState);
     }
   }
 }
-//                            1          2            3            4            5           6           7
-function setTaskSelection(allState,excludedState,targetState,includedState,overlapState,okPairState,pickwhichState) {
+// The overhang fields (SEQUENCE_OVERHANG_LEFT/RIGHT) show only for these
+// tasks, and only for them the overhangs go to Primer3. Another task hides
+// them and leaves their values in the form.
+function taskUsesOverhangs(task) {
+  if ((task == "generic") || (task == "check_primers") || (task == "pick_cloning_primers")) {
+    return true;
+  }
+  return false;
+}
+
+//                            1          2            3            4            5           6           7              8
+function setTaskSelection(allState,excludedState,targetState,includedState,overlapState,okPairState,pickwhichState,overhangState) {
   if(allState) {
     document.getElementById("P3P_SEL_REG_ALL_BT").style.display="table";
     document.getElementById("P3P_SEL_REG_ALL_IN").style.display="table";
@@ -4339,6 +4391,11 @@ function setTaskSelection(allState,excludedState,targetState,includedState,overl
   } else {
     document.getElementById("P3P_VIS_PRIMER_EXPLAIN").style.display="none";
     document.getElementById("P3P_VIS_PRIMER_BOXES").style.display="none";
+  }
+  if(overhangState){
+    document.getElementById("P3P_VIS_OVERHANG_BOXES").style.display="table-row";
+  } else {
+    document.getElementById("P3P_VIS_OVERHANG_BOXES").style.display="none";
   }
 }
 
@@ -4419,6 +4476,9 @@ function runLoadAmplicon() {
   'TGCAGAAAAACTTTGTCGCACTTATGAAGATCATCTTAATGAGACAAAAACTAAACTGGATGAAATGA';
   setHTMLParameters(defSet);
   setHtmlTagValue("SEQUENCE_TEMPLATE", seq);
+  // The defaults changed the task and ended a genome browser session
+  showTaskSelection();
+  showGenomeBrowserState();
 }
 
 function initLoadExample() {
@@ -4495,6 +4555,9 @@ function runLoadExample() {
   setHTMLParameters(defSet);
   setHtmlTagValue("SEQUENCE_ID", "Medicago Lyk3");
   setHtmlTagValue("SEQUENCE_TEMPLATE", seq);
+  // The defaults changed the task and ended a genome browser session
+  showTaskSelection();
+  showGenomeBrowserState();
 }
 
 function getCompareHash() {
