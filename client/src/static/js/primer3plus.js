@@ -56,6 +56,7 @@ var defSet;
 
 // The current loaded settings (dic)
 var currSet = {};
+var currSetName = "Default";  // the server settings currSet holds
 var compFile1 = {};
 var compFile2 = {};
 var emptySeq = true;
@@ -92,6 +93,8 @@ var ignore_tags = ["PRIMER_EXPLAIN_FLAG","PRIMER_THERMODYNAMIC_PARAMETERS_PATH",
       "PRIMER_WT_MASK_FAILURE_RATE"];
 
 document.addEventListener("DOMContentLoaded", function() {
+  // Needs no default settings: works even if the server does not answer now
+  init_primer3_versions();
   const formData = new FormData();
   axios
     .post(`${API_URL}/defaultsettings`, formData)
@@ -128,6 +131,9 @@ function loadSetFileFromServer() {
   var fileName = getHtmlTagValue("P3P_SERVER_SETTINGS_FILE");
   if ((fileName == "Default") || (!(fileName))) {
     setHTMLParameters(defSet);
+    showTaskSelection();
+    showGenomeBrowserState();
+    showDebugState();
     add_message("mess","Default settings loaded!");
     return;	  
   } else if (fileName == "None") {
@@ -143,6 +149,7 @@ function loadSetFileFromServer() {
           // sequence included, starts from the defaults as with "Default"
           setHTMLParameters(defSet);
           loadP3File("set", res.data);
+          currSetName = fileName;
           // Not every page has the debug fields (primer3compareFiles.html has none)
           var dbgIn = document.getElementById('P3P_DEBUG_TXT_INPUT');
           if (dbgIn !== null) {
@@ -271,24 +278,24 @@ function runPrimer3() {
 function runPrefold() {
   var seq = getHtmlTagValue("SEQUENCE_TEMPLATE");
   if (seq.length < 20) {
-    add_message("err","Primer3Prefold requires a sequence > 20 bp.");
+    add_message("err","Primer3Prefold requires a sequence of at least 20 bp.");
     return;
   }
   if (seq.length > 2000) {
     var incl = getHtmlTagValue("SEQUENCE_INCLUDED_REGION");
     if (incl == "") {
-      add_message("err","Primer3Prefold requires one included region < 2000 bp.");
+      add_message("err","Primer3Prefold requires one included region of at most 2,000 bp.");
       return;
     }
     var incArr = incl.split(",");
     if ((incArr.length != 2) || (parseInt(incArr[1]) > 2000)) {
-      add_message("err","Primer3Prefold requires one included region < 2000 bp.");
+      add_message("err","Primer3Prefold requires one included region of at most 2,000 bp.");
       return;
     }
   }
   var temp = getHtmlTagValue("PRIMER_ANNEALING_TEMP");
   if ((temp == "") || (parseFloat(temp) < 0.0)) {
-    add_message("err","Primer3Prefold requires a an annealing temp > 0°C.");
+    add_message("err","Primer3Prefold requires an annealing temp of 1 - 99°C.");
     return;
   }
   del_all_messages ();
@@ -729,8 +736,10 @@ function pocGenomeBrowserORF(sel) {
     return;
   }
   if (exons != "") {
+    resetSequencePositions();
     var orf = splicedOrf(sequence, exons);
-    var exonSeq = orf.sequence;
+    // Upper case like the exons in loadOrfGenome()
+    var exonSeq = orf.sequence.toUpperCase();
     var exonBound = orf.bounds;
 
     if (eleSeq !== null) {
@@ -840,6 +849,7 @@ function loadOrfGenome() {
   if (eleSeq !== null) {
     eleSeq.value = exonSeq;
   }
+  resetSequencePositions();
   setHtmlTagValue('SEQUENCE_FIRST_BASE_INDEX', "" + genomeBrowserFirstBase());
   var eleExcl = document.getElementById('SEQUENCE_EXCLUDED_REGION');
   if (eleExcl !== null) {
@@ -962,8 +972,18 @@ function init_primer3_versions() {
   if (p3pVer !== null) {
     p3pVer.textContent = primer3plus_version;
   }
+  var pButton = document.getElementById('P3P_ACTION_LOAD_VERSIONS');
+  if (pButton !== null) {
+    pButton.addEventListener('click', loadPrimer3Version);
+  }
+  loadPrimer3Version();
+}
+
+// Asks the server for the version of Primer3
+function loadPrimer3Version() {
   var p3Ver = document.getElementById('P3P_ST_P3_VERSION');
   if (p3Ver !== null) {
+    p3Ver.textContent = "loading ...";
     // Send different data to avoid caching
     var dt = new Date();
     var utcDate = dt.toUTCString();
@@ -1193,7 +1213,7 @@ function createSVG(amp_temp, amp_vals, melt) {
   retVal += "<text x='-150' y='-40' font-family='Arial' font-size='20' ";
   retVal += "fill='black' transform='rotate(-90)' text-anchor='middle'>";
   if (melt == true) {
-    retVal += "Helicity (%)</text>";
+    retVal += "Helicity</text>";
   } else {
     retVal += "-dF / dT</text>";
   }
@@ -1573,9 +1593,13 @@ function createResultsPrimerCheck(res) {
     retHTML += '</td>\n  </tr>\n';
   }
   retHTML += partCheckSecStruct(res, linkRoot, "PRIMER_" + type + "_0_HAIRPIN_STRUCT", "PRIMER_" + type + "_4_HAIRPIN_STRUCT", "Secondary Structure");
-  retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_END_STABILITY" target="p3p_help">3\' Stability:</a></td>\n';
-  retHTML += '    <td class="p3p_oligo_cell">' + Number.parseFloat(res["PRIMER_" + type + "_0_END_STABILITY"]).toFixed(1);
-  retHTML += ' &Delta;G</td>\n  </tr>\n  <tr>\n';
+  // Primer3 gives no end stability for internal oligos
+  if (type != "INTERNAL") {
+    retHTML += '  <tr>\n    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_END_STABILITY" target="p3p_help">3\' Stability:</a></td>\n';
+    retHTML += '    <td class="p3p_oligo_cell">' + Number.parseFloat(res["PRIMER_" + type + "_0_END_STABILITY"]).toFixed(1);
+    retHTML += ' &Delta;G</td>\n  </tr>\n';
+  }
+  retHTML += '  <tr>\n';
   retHTML += '    <td class="p3p_oligo_cell"><a href="' + linkRoot + 'PRIMER_RIGHT_4_PENALTY" target="p3p_help">Penalty:</a></td>\n';
   retHTML += '    <td class="p3p_oligo_cell">' + Number.parseFloat(res["PRIMER_" + type + "_0_PENALTY"]).toFixed(3);
   retHTML += '</td>\n  </tr>\n';
@@ -2577,7 +2601,6 @@ function initElements(){
   initLoadAllFile();
   init_message_buttons();
   initDebug();
-  init_primer3_versions();
   initLoadCompareFunct();
   initResultsBox();
 }
@@ -2671,27 +2694,6 @@ function addServerFiles() {
   }
 }
 
-function blaParameters() {
-//  console.log(defSet)
-  var alles = "";
-  for (var tag in defSet) {
-    if (defSet.hasOwnProperty(tag)) {
-      var  value = getHtmlTagValue(tag);
-      if (value !== null) {
-        if (value == defSet[tag][0]) {
-//           console.log("EQUAL: " + tag );
-        } else {
-           alles += "Difference: " + tag + "\n      HP:" + value + "\n    JSON:" + defSet[tag][0] + "\n";
-        }
-      } else {
-           alles += "ABSENT: " + tag + "\n";
-      }
-    }
-  }
-  var out = document.getElementById('sequenceTextarea');  
-  out.textContent = alles;
-}
-
 function saveGetTag(tag){
   var res = getHtmlTagValue(tag);
   if (res === null) {
@@ -2755,6 +2757,7 @@ function getHtmlTagValue(tag) {
 
 function setHTMLParameters(para) {
   currSet = {};
+  currSetName = "Default";
   for (var tag in para) {
     if (para.hasOwnProperty(tag)) {
       currSet[tag] = para[tag][0];
@@ -3314,7 +3317,7 @@ function loadSeqFile(txt) {
     seq = txt.replace(/^\^\^/, "");
     message += "SeqEdit file!";
   } else if ((txt.match(/ORIGIN/) != null) && (txt.match(/LOCUS/) != null)) {
-    // Read GeneBank
+    // Read GenBank
     var add = false;
     for (var i = 0; i < fileLines.length; i++) {
       if (fileLines[i].match(/^DEFINITION/) != null) {
@@ -3327,7 +3330,7 @@ function loadSeqFile(txt) {
         seq += fileLines[i].replace(/\d+/g, "");
       }
     }
-    message += "GeneBank file!";
+    message += "GenBank file!";
   } else if ((txt.match(/Sequence/) != null) && (txt.match(/SQ/) != null)) {
     // Read EMBL
     var add = false;
@@ -3343,7 +3346,7 @@ function loadSeqFile(txt) {
       }
     }
     message += "EMBL file!";
-  } else if ((txt.match(/Primer3 File/) != null) || (txt.match(/\n=\n/) != null)) {
+  } else if ((txt.match(/Primer3 File/) != null) || (txt.match(/^(=|SEQUENCE_TEMPLATE=.*)$/m) != null)) {
     // Read Primer3Plus and Primer3
     loadP3File("file",txt);
     return;
@@ -3543,15 +3546,15 @@ function loadP3File(limit,txt) {
   if ((sel == "seq") || (sel == "all")) {
     noteChangedBasesInFile();
   }
+  // Only an index from the file, sequence files do not set it
+  if ((sel != "seq") && (sel != "res") && currSet.hasOwnProperty("PRIMER_FIRST_BASE_INDEX")) {
+    convertOldFirstBaseIndex();
+  }
+  showTaskSelection();
+  showGenomeBrowserState();
+  showDebugState();
   if (sel == "res") {
     processResData();
-  } else {
-    // Only an index from the file, sequence files do not set it
-    if ((sel != "seq") && currSet.hasOwnProperty("PRIMER_FIRST_BASE_INDEX")) {
-      convertOldFirstBaseIndex();
-    }
-    showTaskSelection();
-    showGenomeBrowserState();
   }
 }
 
@@ -3666,6 +3669,7 @@ function loadCompareFile(target,txt) {
   }
 }
 function runCompFiles() {
+  del_all_messages();
   var ret = "";
   var data = [];
   var allTags = {};
@@ -3691,6 +3695,10 @@ function runCompFiles() {
   }
   var fileName = getHtmlTagValue("P3P_SERVER_SETTINGS_FILE");
   if ((fileName) && (fileName != "None") && (data.length < 2)) {
+    if (fileName != currSetName) {
+      add_message("err", "Press \"Activate Settings\" to load " + fileName + " first.");
+      return;
+    }
     data[data.length] = currSet;
     dataName[dataName.length] = fileName;
     for (var tag in currSet) {
@@ -3729,7 +3737,7 @@ function runCompFiles() {
     ret += '</table>\n';
   } else {
     var different = '<h3 class="p3p_fit_to_table">Differences between both:</h3>';
-    var samesame = '<h3 class="p3p_fit_to_table">Idential values in both:</h3>';
+    var samesame = '<h3 class="p3p_fit_to_table">Identical values in both:</h3>';
     var header = '<table class="p3p_table_with_border">\n';
     header += '  <colgroup>\n';
     header += '    <col style="width: 40%">\n';
@@ -3781,7 +3789,7 @@ function runCompFiles() {
 function runConvertFile() {
   // Old tag names and their current names: "replace" in default_settings.json
   var dict = repOld;
-  var remTags = ["PRIMER_TASK", "SCRIPT_PRINT_INPUT", "SCRIPT_FIX_PRIMER_END", "SCRIPT_CONTAINS_JAVA_SCRIPT", 
+  var remTags = ["=", "PRIMER_TASK", "SCRIPT_PRINT_INPUT", "SCRIPT_FIX_PRIMER_END", "SCRIPT_CONTAINS_JAVA_SCRIPT",
                  "SCRIPT_SEQUENCING_REVERSE", "SCRIPT_DETECTION_USE_PRODUCT_SIZE", "SCRIPT_DETECTION_PRODUCT_MIN_SIZE",
                  "SCRIPT_DETECTION_PRODUCT_OPT_SIZE", "SCRIPT_DETECTION_PRODUCT_MAX_SIZE", "SERVER_PARAMETER_FILE"]
   var ret = ""
@@ -4117,6 +4125,14 @@ function initDebug() {
     });
   }
 }
+// Takes the debug mode from the form after a file or the defaults set it
+function showDebugState() {
+  var mode = getHtmlTagValue("P3P_DEBUG_MODE");
+  if (mode !== null) {
+    debugMode = mode;
+    placeDebugTab();
+  }
+}
 function placeDebugTab() {
   var tb = document.getElementById('P3P_SEL_TAB_DEBUG');
   if (tb) {
@@ -4430,6 +4446,7 @@ function buttonResetDefault() {
   del_all_messages();	
   setHTMLParameters(defSet);
   showGenomeBrowserState();
+  showDebugState();
   // Not every page has the debug fields (primer3compareFiles.html has none)
   var dbgIn = document.getElementById('P3P_DEBUG_TXT_INPUT');
   if (dbgIn !== null) {

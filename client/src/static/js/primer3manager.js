@@ -615,6 +615,12 @@ function changeSelectedPair(elem, id) {
   }
   var value = getHtmlTagValue(elem);
   if (value !== null) {
+    if ((id == "id") && (value.trim() == "")) {
+      // Every entry has a name (see cleanPrimerList()): keep the old one
+      add_message("warn", "A primer needs a name.");
+      updateSelectedPrimer();
+      return;
+    }
     primerData[showPrimer][id] = value;
     updateList();
     saveToLocalStorage();
@@ -722,9 +728,6 @@ function getHtmlTagValue(tag) {
   if (pageElement !== null) {
     var tagName = pageElement.tagName.toLowerCase();
     if (tagName === 'textarea') {
-      if (tag == "SEQUENCE_TEMPLATE") {
-        return cleanSeq(pageElement.value);
-      }
       return pageElement.value;
     }
     if (tagName === 'select') {
@@ -829,7 +832,8 @@ const P3M_ENTRY_FIELDS = ["id", "description", "selected", "forwardPrimer",
 
 // Reads the primer list from localStorage. Older versions of the main page
 // and unchecked imports may have stored broken entries: cleanPrimerList()
-// repairs them, and the repaired list replaces the stored one.
+// repairs them, and the repaired list replaces the stored one. An entry
+// without a primer sequence stays: the user may be about to fill it in.
 function readStoredPrimers() {
   var stored = localStorage.getItem("P3M_ALL_DATA");
   if (stored === null) {
@@ -842,7 +846,7 @@ function readStoredPrimers() {
     add_message("err", "Primer3Manager could not read the stored primer list!");
     return [];
   }
-  var cleaned = cleanPrimerList(rawList, []);
+  var cleaned = cleanPrimerList(rawList, [], true);
   reportSkippedEntries(cleaned.skipped);
   var cleanText = JSON.stringify(cleaned.entries);
   if (cleanText != stored) {
@@ -853,7 +857,7 @@ function readStoredPrimers() {
 
 // Puts the entries read from a file in front of the list
 function addLoadedEntries(rawList, message) {
-  var cleaned = cleanPrimerList(rawList, primerData);
+  var cleaned = cleanPrimerList(rawList, primerData, false);
   for (var i = 0 ; i < primerData.length ; i++) {
     cleaned.entries.push(primerData[i]);
   }
@@ -867,18 +871,18 @@ function addLoadedEntries(rawList, message) {
 
 // Makes a clean primer list out of the entries of a file or of localStorage:
 // - only objects become entries, with the fields of P3M_ENTRY_FIELDS as text;
-// - entries without any primer sequence are left out;
+// - entries without any primer sequence are left out, unless keepEmpty is true;
 // - entries without a name get a free name Unnamed_1, Unnamed_2, ...
 // otherEntries are the entries already in the list; their names are taken.
 // Returns the clean entries and the number of entries left out.
-function cleanPrimerList(rawList, otherEntries) {
+function cleanPrimerList(rawList, otherEntries, keepEmpty) {
   var result = {entries: [], skipped: 0};
   if (!Array.isArray(rawList)) {
     return result;
   }
   for (var i = 0; i < rawList.length; i++) {
     var entry = cleanPrimerEntry(rawList[i]);
-    if ((entry === null) || (!hasPrimerSequence(entry))) {
+    if ((entry === null) || (!keepEmpty && !hasPrimerSequence(entry))) {
       result.skipped++;
     } else {
       result.entries.push(entry);
@@ -1344,6 +1348,8 @@ function saveFileRdml() {
 }
 
 function encodeForXml(txt) {
+  // Characters XML 1.0 does not allow at all
+  txt = txt.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "");
   txt = txt.replace(/&/g, "&amp;");
   txt = txt.replace(/"/g, "&quot;");
   txt = txt.replace(/'/g, "&apos;");
@@ -1351,16 +1357,6 @@ function encodeForXml(txt) {
   txt = txt.replace(/>/g, "&gt;");
   return txt;
 }
-
-function decodeXml(txt) {
-  txt = txt.replace(/"/g, "&quot;");
-  txt = txt.replace(/'/g, "&apos;");
-  txt = txt.replace(/</g, "&lt;");
-  txt = txt.replace(/>/g, "&gt;");
-  txt = txt.replace(/&/g, "&amp;");
-  return txt;
-}
-
 
 // Complementary bases, including the ambiguity codes (IUPAC)
 const COMPLEMENT_BASES = {

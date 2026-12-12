@@ -46,6 +46,7 @@ app.config['PRIMER3PLUS'] = os.path.join(P3PWS, "..")
 app.config['UPLOAD_FOLDER'] = os.path.join(app.config['PRIMER3PLUS'], "data")
 app.config['LOG_FOLDER'] = os.path.join(app.config['PRIMER3PLUS'], "log")
 app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024   #maximum of 8MB
+app.config['MAX_FORM_MEMORY_SIZE'] = app.config['MAX_CONTENT_LENGTH']  # one field (P3_INPUT_FILE) may use it all
 
 app.config['BASEURL'] = os.environ.get('URL_INDEX', 'http://localhost:1234/index.html')
 
@@ -99,8 +100,8 @@ GB_PRIMER_TYPES = (("PRIMER_LEFT", "Left_Primer", "+", "204,204,255"),
                    ("PRIMER_RIGHT", "Right_Primer", "-", "250,240,75"))
 
 # Prefold folds only SEQUENCE_INCLUDED_REGION, if one is given
-PREFOLD_REGION_ERROR = ("SEQUENCE_INCLUDED_REGION must lie inside the sequence "
-                        "and be at least 20 bp long.")
+PREFOLD_REGION_ERROR = ("SEQUENCE_INCLUDED_REGION must have the form start,length, "
+                        "lie inside the sequence and be at least 20 bp long.")
 
 def loadAllowedLibraries():
     """Return the set of library file names listed in default_settings.json"""
@@ -265,6 +266,9 @@ def checkP3Input(text):
 def limitP3Memory():
     """Runs in the child process just before primer3_core starts"""
     limit = P3_MEMORY_LIMIT_MB * 1024 * 1024
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    if hard != resource.RLIM_INFINITY and hard < limit:
+        limit = hard  # the server already runs with a lower limit
     resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
 
 
@@ -323,6 +327,16 @@ def p3ExitMessage(returncode, outFile, errorFile):
     else:
         message += "."
     return message
+
+
+def saveRunError(outFile, message):
+    """Adds the message to the saved output, where the link to the results
+       reads it. A failure must not end the request."""
+    try:
+        with open(outFile, "a") as out:
+            out.write("\nP3P_ERROR=" + message + "\n")
+    except OSError:
+        app.logger.exception("Could not save the error message")
 
 
 def a3ExitMessage(returncode, errorFile):
@@ -564,7 +578,11 @@ def createBedText(form, outData):
             if length == 0 or first < 0 or last >= templateLength:
                 continue
             blocks = templateToGenomeBlocks(first, last, exons)
-            bedtxt += bedLine(chrom, regionStart, blocks, name + '_' + str(num + 1), strand, color)
+            lineStrand = strand
+            if (tagPrefix == "PRIMER_INTERNAL" and
+                    outData.get(tagPrefix + '_' + str(num) + '_REVERSE_COMPLEMENTED', '') == '1'):
+                lineStrand = "-"
+            bedtxt += bedLine(chrom, regionStart, blocks, name + '_' + str(num + 1), lineStrand, color)
     return bedtxt
 
 
@@ -720,27 +738,34 @@ def runp3():
                         proc.wait()
                         timer.cancel()
                         if stat['timeout'] and not proc.returncode == 100:
-                            p3p_err_str += "Error: Primer3 was teminated due to long runtime of more than " + str(KILLTIME)  + " seconds!"
+                            p3p_err_str += "Error: Primer3 was terminated due to long runtime of more than " + str(KILLTIME)  + " seconds!"
                         if not stat['timeout']:
                             p3p_err_str += p3ExitMessage(proc.returncode, outfile, p3efile)
                     except OSError as e:
                         if e.errno == errno.ENOENT:
-                            return jsonify(errors = [{"title": "Binary ./primer3core not found!"}]), 400
+                            return jsonify(errors = [{"title": "primer3_core not found in PATH!"}]), 400
                         else:
-                            return jsonify(errors = [{"title": "OSError " + str(e.errno)  + " running binary ./primer3core!"}]), 400
+                            return jsonify(errors = [{"title": "OSError " + str(e.errno)  + " running primer3_core!"}]), 400
+                    except subprocess.SubprocessError:
+                        # limitP3Memory() failed
+                        app.logger.exception("Could not start primer3_core")
+                        return jsonify(errors = [{"title": "primer3_core could not be started!"}]), 400
             if os.path.exists(errfile):
                 with open(errfile, "r") as err:
-                    errInfo = "" + err.read()
+                    errInfo = " ".join(err.read().split())  # one line for P3P_ERROR
                     if (errInfo != ""):
                         if (p3p_err_str != ""):
                             p3p_err_str += ";"
                         p3p_err_str += "Runerror: " + errInfo
+            # Users see only file names, not the folder on the server
+            p3p_err_str = p3p_err_str.replace(sf + os.sep, "")
             if os.path.exists(outfile):
                 with open(outfile, "r") as out:
                     data = hideLibraryPaths(out.read())
                     data += "\n" + "P3P_UUID=" + uuidstr + "\n"
                     if not p3p_err_str == "":
                         data += "P3P_ERROR=" + p3p_err_str + "\n"
+                        saveRunError(outfile, p3p_err_str)
 
                     # Create BED file for UCSC Genome Browser
                     bedtxt = createBedText(request.form, readBoulderIO(data))
@@ -826,7 +851,7 @@ def runprefold():
                                 if dat_start is None:
                                     return inputError("First Base Index must be a whole number.")
                                 data += "PRIMER_FIRST_BASE_INDEX=" + str(dat_start) + "\n"
-                            # An empty value means not set, as in Primer3
+                            # An empty value means not set
                             if curr[0] == "SEQUENCE_FIRST_BASE_INDEX" and curr[1].strip() != "":
                                 dat_seq_start = readNumber(curr[1], wholeNumber=True)
                                 if dat_seq_start is None:
@@ -835,14 +860,15 @@ def runprefold():
                             if curr[0] == "SEQUENCE_ID":
                                 dat_id = re.sub(r"[^0-9A-Za-z _,\.]", "", curr[1])
                                 data += "SEQUENCE_ID=" + dat_id + "\n"
-                            if curr[0] == "SEQUENCE_INCLUDED_REGION":
+                            if curr[0] == "SEQUENCE_INCLUDED_REGION" and curr[1].strip() != "":
                                 incl_spl = curr[1].split(",")
-                                if len(incl_spl) == 2:
-                                    dat_incl_start = readNumber(incl_spl[0], wholeNumber=True)
-                                    dat_incl_len = readNumber(incl_spl[1], wholeNumber=True)
-                                    if dat_incl_start is None or dat_incl_len is None:
-                                        return inputError(PREFOLD_REGION_ERROR)
-                                    dat_incl_found = True
+                                if len(incl_spl) != 2:
+                                    return inputError(PREFOLD_REGION_ERROR)
+                                dat_incl_start = readNumber(incl_spl[0], wholeNumber=True)
+                                dat_incl_len = readNumber(incl_spl[1], wholeNumber=True)
+                                if dat_incl_start is None or dat_incl_len is None:
+                                    return inputError(PREFOLD_REGION_ERROR)
+                                dat_incl_found = True
                             if curr[0] == "SEQUENCE_TEMPLATE":
                                 dat_seq = cleanSequence(curr[1])
                                 dat_use_seq = dat_seq
@@ -868,7 +894,7 @@ def runprefold():
                         # run, the page shows the message. The range checks
                         # also refuse values that are no number (None, nan).
                         if len(dat_use_seq) > 2000:
-                            return inputError("Sequence too long. Limit it with an Included Region to < 2000 bp.")
+                            return inputError("Sequence too long. Limit it with an Included Region to at most 2,000 bp.")
 
                         if len(dat_use_seq) < 20:
                             return inputError("Sequence too short (< 20 bp).")
@@ -902,20 +928,21 @@ def runprefold():
                             proc.wait()
                             timer.cancel()
                             if stat['timeout'] and not proc.returncode == 100:
-                                p3p_err_str += "Error: UNAFold was teminated due to long runtime of more than " + str(KILLTIME)  + " seconds!"
+                                p3p_err_str += "Error: UNAFold was terminated due to long runtime of more than " + str(KILLTIME)  + " seconds!"
                         except OSError as e:
                             if e.errno == errno.ENOENT:
-                                return jsonify(errors = [{"title": "UNAFold Binary not found! Try server www.primer3plus.com"}]), 400
+                                return jsonify(errors = [{"title": "UNAFold (hybrid-ss-min) not found in PATH! Try server www.primer3plus.com"}]), 400
                             else:
-                                return jsonify(errors = [{"title": "OSError " + str(e.errno)  + " running binary ./hybrid-ss-min!"}]), 400
-            errInfo = ""
+                                return jsonify(errors = [{"title": "OSError " + str(e.errno)  + " running hybrid-ss-min!"}]), 400
             if os.path.exists(errfile):
                 with open(errfile, "r") as err:
-                    errInfo += err.read()
+                    errInfo = " ".join(err.read().split())  # one line for P3P_ERROR
                     if (errInfo != ""):
                         if (p3p_err_str != ""):
                             p3p_err_str += ";"
                         p3p_err_str += "Runerror: " + errInfo
+            # Users see only file names, not the folder on the server
+            p3p_err_str = p3p_err_str.replace(sf + os.sep, "")
             if os.path.exists(outfile):
                 with open(outfile, "a") as out:
                     outdata = ""
@@ -925,7 +952,7 @@ def runprefold():
                         with open(seqfile + ".ct", "r") as res:
                             outdata = res.read()
                     except OSError as e:
-                        return jsonify(errors = [{"title": "UNAFold cound not process the request."}]), 400
+                        return jsonify(errors = [{"title": "UNAFold could not process the request."}]), 400
 
                     state = "no_sec_struct"
                     line_data = outdata.split("\n")
@@ -973,7 +1000,7 @@ def runprefold():
                     out.write("SEQUENCE_EXCLUDED_REGION=" + re.sub(" +$", "", excl_reg) + "\n")
                     logData("Primer3Prefold", "UNAFold_run", state, uuidstr)
                     return jsonify({"outfile": data}), 200
-    return jsonify(errors=[{"title": "Error: No POST request!"}]), 400
+    return jsonify(errors=[{"title": "Error: P3_INPUT_FILE missing!"}]), 400
 
 
 @app.route('/api/v1/runamplicon3', methods=['POST'])
@@ -998,7 +1025,7 @@ def runa3():
             with open(infile, "w") as infileHandle:
                 infileHandle.write(indata)
 
-            # Run UNAFold
+            # Run Amplicon3
             logfile = os.path.join(sf, "a3p_" + uuidstr + "_output.txt")
             errfile = os.path.join(sf, "a3p_" + uuidstr + ".err")
             p3p_err_str = ""
@@ -1143,7 +1170,7 @@ def runa3():
                         timer.cancel()
                         if stat['timeout'] and not proc.returncode == 100:
                             state = "Timeout"
-                            p3p_err_str += "Error: Amplicon3 was teminated due to long runtime of more than " + str(KILLTIME)  + " seconds!"
+                            p3p_err_str += "Error: Amplicon3 was terminated due to long runtime of more than " + str(KILLTIME)  + " seconds!"
                     except OSError as e:
                         if e.errno == errno.ENOENT:
                             return jsonify(errors = [{"title": "Amplicon3 Binary not found!"}]), 400
@@ -1162,7 +1189,7 @@ def runa3():
                         data += "AMPLICON_ERROR=" + p3p_err_str + "\n"
                     logData("Amplicon3Plus", state, "---", uuidstr)
                     return jsonify({"outfile": data}), 200
-    return jsonify(errors=[{"title": "Error: No POST request!"}]), 400
+    return jsonify(errors=[{"title": "Error: P3_INPUT_FILE missing!"}]), 400
 
 
 @app.route('/api/v1/upload', methods=['GET','POST'])
@@ -1239,11 +1266,11 @@ def p3version():
         exit_code = process.wait()
     except OSError as e:
         if e.errno == errno.ENOENT:
-            return "Binary ./primer3core not found!", 200
+            return jsonify(errors=[{"title": "primer3_core not found in PATH!"}]), 400
         else:
-            return "OSError " + str(e.errno)  + " running binary ./primer3core!", 200
+            return jsonify(errors=[{"title": "OSError " + str(e.errno)  + " running primer3_core!"}]), 400
     if exit_code != 0:
-        return "Error in running Primer3Plus!", 200
+        return jsonify(errors=[{"title": "Error in running primer3_core -about!"}]), 400
     return output, 200
 
 

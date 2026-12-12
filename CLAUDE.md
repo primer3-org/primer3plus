@@ -78,7 +78,7 @@ All data travels as Primer3 Boulder-IO text: form state, saved files, requests a
   - `P3P_TMP_*` are never written to files; they only fill other tags.
   - `P3P_GB_*` (Genome Browser session) go only into complete files.
 - **Primer3's output starts with a copy of its input**, including rejected lines. Code that parses the output also sees what the user sent, for example tags ending in `_SEQUENCE` that are no primers (`isPrimerSequenceTag()`).
-- **Loading resets the form.** A server settings file or a complete file first sets every tag to its default (`setHTMLParameters(defSet)`); call `showTaskSelection()` and `showGenomeBrowserState()` afterwards. A sequence file resets only the `SEQUENCE_POSITION_TAGS` (regions, junctions, first base index, …).
+- **Loading resets the form.** A server settings file or a complete file first sets every tag to its default (`setHTMLParameters(defSet)`); call `showTaskSelection()`, `showGenomeBrowserState()` and `showDebugState()` afterwards. A sequence file resets only the `SEQUENCE_POSITION_TAGS` (regions, junctions, first base index, …).
 - **Positions** count from `SEQUENCE_FIRST_BASE_INDEX` if it is set, otherwise from `PRIMER_FIRST_BASE_INDEX`, as in Primer3; the two are never added. Read them with `formFirstBase()` and `resultFirstBase()` in the client and `readFirstBaseIndex()` on the server.
 
 **Adding a Primer3 tag** (example: commit 84915a4) touches:

@@ -20,58 +20,9 @@
 
 import os
 import sys
-import datetime
 
 P3PWS = os.path.dirname(os.path.abspath(__file__))
 P3LOG = os.path.join(P3PWS, "..", "log")
-
-def sumLogs(direct, fileKey, monthShift, writeFile):
-    if monthShift > 12 or monthShift < 0:
-        return
-    runTime = datetime.datetime.now(datetime.timezone.utc)
-    year = int(runTime.strftime("%Y"))
-    month = int(runTime.strftime("%m"))
-    month -= monthShift
-    timeStamp = ""
-    saveStamp = ""
-    if month < 1:
-        month += 12
-        year -= 1
-    if month < 10:
-        timeStamp = str(year) + "_0" + str(month)
-        saveStamp = str(year) + "-0" + str(month)
-    else:
-        timeStamp = str(year) + "_" + str(month)
-        saveStamp = str(year) + "-" + str(month)
-    logFile = os.path.join(P3LOG, fileKey + timeStamp + ".log")
-    rawdata = ""
-    try: 
-        with open(logFile, "r") as res:
-            rawdata = res.read()
-    except OSError as e:
-        return
-
-    firstKey = {}
-    secondKey = {}
-    finalData = {}
-        
-    tableData = rawdata.split("\n")
-    for row in tableData:
-        cells = row.split("\t")
-        if len(cells) > 5:
-            curKey = cells[1] + "_" + cells[2]
-            if curKey in finalData:
-                finalData[curKey] += 1
-            else:
-                finalData[curKey] = 1
-                firstKey[curKey] = cells[1]
-                secondKey[curKey] = cells[2]
-
-    sumFile = os.path.join(P3LOG, fileKey + timeStamp + ".sum")
-    with open(sumFile, "w") as sum:
-        for curKey in finalData.keys():
-            sum.write(saveStamp + "\t" + firstKey[curKey] + "\t" + secondKey[curKey] + "\t" + str(finalData[curKey]) + "\n")
-
 
 if __name__ == '__main__':
     rawData = ""
