@@ -5,6 +5,14 @@
 # pass it with "-c server/gunicorn.conf.py". Options given on the command
 # line override the values set here.
 
+import multiprocessing
+
+# One request at a time per worker: a long run must not block the others.
+# Each worker can start a primer3_core that takes up to 250 MB
+# (P3_MEMORY_LIMIT_MB in server.py), "-w" sets a lower number if needed.
+# Processes, not threads: limitP3Memory() in server.py is not safe with threads.
+workers = multiprocessing.cpu_count() * 2 + 1
+
 # Gunicorn kills a worker whose request takes longer than "timeout" seconds
 # (default 30). server.py lets primer3_core, hybrid-ss-min and amplicon3_core
 # run for up to KILLTIME (60) seconds and then answers with its own error

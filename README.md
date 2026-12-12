@@ -55,7 +55,10 @@ server with gunicorn behind nginx:
 
 - `server/localconda` sets up a Python environment with gunicorn.
 - `server/gunicorn.conf.py` holds the gunicorn settings. Gunicorn reads it when
-  started inside `server/`, for example `cd server && gunicorn server:app`.
+  started inside `server/`, for example `cd server && gunicorn server:app`. It
+  starts two workers per CPU core plus one. Each worker handles one request at
+  a time, and a Primer3 run can take up to 250 MB of memory. Set another number
+  with `-w`, for example `gunicorn -w 4 server:app`.
 - nginx passes the client address for the usage log with
   `proxy_set_header X-Real-IP $remote_addr;`, and its `proxy_read_timeout`
   must stay above 60 seconds.

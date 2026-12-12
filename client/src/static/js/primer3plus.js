@@ -32,8 +32,7 @@ const GB_ALLOWED_HOSTS = ["genome.ucsc.edu", "genome-euro.ucsc.edu", "genome-asi
 
 // SEQUENCE_ tags that belong to the bases of one template: the position of
 // its first base, positions on it and the quality values of its bases. A
-// sequence loaded from a FASTA, GenBank, EMBL or text file sets them back to
-// their defaults.
+// sequence loaded from a file sets them back to their defaults.
 const SEQUENCE_POSITION_TAGS = [
   "SEQUENCE_FIRST_BASE_INDEX",
   "SEQUENCE_EXCLUDED_REGION", "SEQUENCE_TARGET", "SEQUENCE_INCLUDED_REGION",
@@ -176,26 +175,13 @@ function checkPrimer3Input() {
     add_message("err","Sequence too long (" + seq.length.toLocaleString("en-US") + " bp > 100,000 bp).");
     return false;
   }
-  if (seq.length > 10000) {
-    var incl = getHtmlTagValue("SEQUENCE_INCLUDED_REGION");
-    if (incl == "") {
-      add_message("err","Sequences > 10,000 bp need an Included Region.");
-      return false;
-    }
-    var incl_list = incl.split(',');
-    if (incl_list.length != 2) {
-      add_message("err","Included Region must be start,length.");
-      return false;
-    }
-    var incl_len = parseInt(incl_list[1]);
-    if (incl_len > 10000) {
-      add_message("err","Included Region too long (" + incl_len.toLocaleString("en-US") + " bp > 10,000 bp).");
-      return false;
-    }
-  }
   var numReturn = parseInt(getHtmlTagValue("PRIMER_NUM_RETURN"));
-  if (numReturn > 100) {
-    add_message("err","Number To Return too high (" + numReturn + " > 100).");
+  var maxNumReturn = 100;
+  if (getHtmlTagValue("PRIMER_TASK") == "pick_sequencing_primers") {
+    maxNumReturn = 10000;
+  }
+  if (numReturn > maxNumReturn) {
+    add_message("err","Number To Return too high (" + numReturn + " > " + maxNumReturn + ").");
     return false;
   }
   return true;
@@ -241,8 +227,8 @@ function runPrimer3() {
           var fileLines = rawResults.split('\n');
           for (var i = 0; i < fileLines.length; i++) {
             if ((fileLines[i].match(/=/) != null) && (fileLines[i] != "") && (fileLines[i] != "=")) {
-              var pair = fileLines[i].split('=');
-              results[pair[0]]=fileLines[i].split(/=(.+)/)[1];
+              var pos = fileLines[i].indexOf('=');
+              results[fileLines[i].substring(0, pos)] = fileLines[i].substring(pos + 1);
             }
           }
           // Without P3P_UUID the server did not run Primer3: it did not accept
@@ -259,6 +245,8 @@ function runPrimer3() {
           }
           selectedPrimerPair = 0;
           calcP3PResultAdditions();
+          // A double click starts two runs: show their messages only once
+          del_all_messages();
           processResData();
       }
     })
@@ -326,8 +314,8 @@ function runPrefold() {
           var fileLines = rawResults.split('\n');
           for (var i = 0; i < fileLines.length; i++) {
             if ((fileLines[i].match(/=/) != null) && (fileLines[i] != "") && (fileLines[i] != "=")) {
-              var pair = fileLines[i].split('=');
-              results[pair[0]]=fileLines[i].split(/=(.+)/)[1];
+              var pos = fileLines[i].indexOf('=');
+              results[fileLines[i].substring(0, pos)] = fileLines[i].substring(pos + 1);
             }
           }
           processPrefoldData();
@@ -391,8 +379,8 @@ function runAmplicon3() {
           var fileLines = rawResults.split('\n');
           for (var i = 0; i < fileLines.length; i++) {
             if ((fileLines[i].match(/=/) != null) && (fileLines[i] != "") && (fileLines[i] != "=")) {
-              var pair = fileLines[i].split('=');
-              results[pair[0]]=fileLines[i].split(/=(.+)/)[1];
+              var pos = fileLines[i].indexOf('=');
+              results[fileLines[i].substring(0, pos)] = fileLines[i].substring(pos + 1);
             }
           }
           processAmplicon3Data();
@@ -487,8 +475,8 @@ function checkForUUID() {
               var fileLines = rawResults.split('\n');
               for (var i = 0; i < fileLines.length; i++) {
                 if ((fileLines[i].match(/=/) != null) && (fileLines[i] != "") && (fileLines[i] != "=")) {
-                  var pair = fileLines[i].split('=');
-                  results[pair[0]]=fileLines[i].split(/=(.+)/)[1];
+                  var pos = fileLines[i].indexOf('=');
+                  results[fileLines[i].substring(0, pos)] = fileLines[i].substring(pos + 1);
                 }
               }
               calcP3PResultAdditions();
@@ -1215,8 +1203,8 @@ function createSVG(amp_temp, amp_vals, melt) {
   return head + retVal;
 }
 
+// The callers delete old messages: loadP3File() may just have added warnings
 function processResData(){
-  del_all_messages ();
   var res = document.getElementById('P3P_SEL_TAB_RESULTS');
   if (res != null) {
     res.style.display="inline";
@@ -2327,10 +2315,6 @@ function createPrimerStatisticsPart(res,type,name) {
 // Primer3 come from the form.
 function resultOrFormTag(tag) {
   if (results.hasOwnProperty(tag)) {
-    // "TAG=" with an empty value is stored as undefined
-    if (results[tag] === undefined) {
-      return "";
-    }
     return results[tag];
   }
   return saveGetTag(tag);
@@ -2357,7 +2341,6 @@ function formFirstBase() {
 // SEQUENCE_FIRST_BASE_INDEX if it was set, otherwise
 // PRIMER_FIRST_BASE_INDEX. Without either the form decides.
 function resultFirstBase(res) {
-  // "TAG=" with an empty value is stored as undefined
   var seqIndex = res["SEQUENCE_FIRST_BASE_INDEX"];
   if ((seqIndex !== undefined) && (seqIndex.trim() != "")) {
     return parseInt(seqIndex);
@@ -2401,7 +2384,11 @@ function calcP3PResultAdditions(){
       var right = results["PRIMER_RIGHT_" + pairCount].split(',');    
       var start = parseInt(left[0]) + parseInt(left[1]) - fistBase;
       var end   = parseInt(right[0]) - parseInt(right[1]) - fistBase + 1;
-      var amp   = seq.substring(start, end);
+      // Overlapping primers leave no bases between them
+      var amp = "";
+      if (end > start) {
+        amp = seq.substring(start, end);
+      }
       results["PRIMER_PAIR_" + pairCount + "_AMPLICON"] = amp;
       // Add the name
       var nameKeyValue = seqName;
@@ -3121,11 +3108,12 @@ function readRegionsfromSeq() {
   createSeqWithDeco(-1);
 }
 
+// Positions are negative if the first base index is negative
 function cleanRegions() {
-  cleanRegionField("SEQUENCE_EXCLUDED_REGION", /[^0-9, ]/g);
-  cleanRegionField("SEQUENCE_TARGET", /[^0-9, ]/g);
-  cleanRegionField("SEQUENCE_INCLUDED_REGION", /[^0-9, ]/g);
-  cleanRegionField("SEQUENCE_OVERLAP_JUNCTION_LIST", /[^0-9 ]/g);
+  cleanRegionField("SEQUENCE_EXCLUDED_REGION", /[^0-9, \-]/g);
+  cleanRegionField("SEQUENCE_TARGET", /[^0-9, \-]/g);
+  cleanRegionField("SEQUENCE_INCLUDED_REGION", /[^0-9, \-]/g);
+  cleanRegionField("SEQUENCE_OVERLAP_JUNCTION_LIST", /[^0-9 \-]/g);
 }
 
 // Removes the characters notAllowed from a region field and leaves single
@@ -3139,6 +3127,8 @@ function cleanRegionField(tag, notAllowed) {
   // Tabs and line breaks separate values as spaces do
   val = val.replace(/\s+/g, " ");
   val = val.replace(notAllowed, "");
+  // A minus sign stays only in front of a number
+  val = val.replace(/-(?![0-9])/g, "");
   val = val.replace(/ +/g, " ");
   val = val.trim();
   box.value = val;
@@ -3212,60 +3202,56 @@ function createSeqWithDeco(pointer) {
   var firstBase = formFirstBase();
   var seqBox = document.getElementById("SEQUENCE_TEMPLATE");
   var seq = cleanSeq(seqBox.value);
-  seq = addSelDeco(seq, firstBase, "SEQUENCE_EXCLUDED_REGION", "<", ">");
-  seq = addSelDeco(seq, firstBase, "SEQUENCE_TARGET", "[", "]");
-  seq = addSelDeco(seq, firstBase, "SEQUENCE_INCLUDED_REGION", "{", "}");
-  seq = addOverlapDeco(seq, firstBase);	
-  seqBox.value = seq;
+  // Collect the markers per position, then put them in with one pass
+  var marks = {};
+  collectSelDeco(marks, "SEQUENCE_EXCLUDED_REGION", "<", ">");
+  collectSelDeco(marks, "SEQUENCE_TARGET", "[", "]");
+  collectSelDeco(marks, "SEQUENCE_INCLUDED_REGION", "{", "}");
+  collectOverlapDeco(marks);
+  var ret = "";
+  for (var i = 0; i <= seq.length; i++) {
+    var key = String(i + firstBase);
+    if (marks.hasOwnProperty(key)) {
+      ret += marks[key];
+      // Only once: with a huge first base index several bases get the same key
+      delete marks[key];
+    }
+    ret += seq.charAt(i);
+  }
+  seqBox.value = ret;
 }
 
-function addSelDeco(seq, firstBase, tag, start, end) {
+function collectSelDeco(marks, tag, start, end) {
   var addField = document.getElementById(tag);
   if ((addField !== null) && (addField.value.trim().length > 0)) {
     var posList = addField.value.trim().split(/\s+/);
     for (var i = 0 ; i < posList.length ; i++) {
       var lin = posList[i].split(",");
-      seq = addSelDecoToSeq(seq, firstBase, parseInt(lin[0]), start);
-      seq = addSelDecoToSeq(seq, firstBase, parseInt(lin[0]) + parseInt(lin[1]), end);
+      addMark(marks, parseInt(lin[0]), start);
+      addMark(marks, parseInt(lin[0]) + parseInt(lin[1]), end);
     }
   }
-  return seq;
 }
 
-function addOverlapDeco(seq, firstBase) {
+function collectOverlapDeco(marks) {
   var addField = document.getElementById("SEQUENCE_OVERLAP_JUNCTION_LIST");
   if ((addField !== null) && (addField.value.trim().length > 0)) {
     var posList = addField.value.trim().split(/\s+/);
     for (var i = 0 ; i < posList.length ; i++) {
       // The junction lies right of the given base, before the next one
-      seq = addSelDecoToSeq(seq, firstBase, parseInt(posList[i]) + 1, "-");
+      addMark(marks, parseInt(posList[i]) + 1, "-");
     }
   }
-  return seq;
 }
 
-// Puts the marker deco once, right before the base with the position pos,
-// behind markers that are already there. A pos one after the last base puts
-// it at the end.
-function addSelDecoToSeq(seq, firstBase, pos, deco) {
-  var trueCount = 0;
-  var ret = "";
-  var done = false;
-  for (var i = 0 ; i < seq.length ; i++) {
-    var letter = seq.charAt(i);
-    if (isSeqBase(letter)) {
-      if ((done == false) && ((trueCount + firstBase) == pos)) {
-        ret += deco;
-        done = true;
-      }
-      trueCount++;
-    }
-    ret += letter;
+// Notes the marker deco for the place right before the base with the position
+// pos, behind markers that are already there. A pos one after the last base is
+// the end of the sequence. A value that is no number has no position.
+function addMark(marks, pos, deco) {
+  if (isNaN(pos)) {
+    return;
   }
-  if ((done == false) && ((trueCount + firstBase) == pos)) {
-    ret += deco;
-  }
-  return ret;
+  marks[String(pos)] = (marks[String(pos)] || "") + deco;
 }
 
 function saveFile(fileName,content) {
@@ -3469,6 +3455,8 @@ function loadP3File(limit,txt) {
     } else if (txt.match(/P3_FILE_TYPE=results/) != null) {
       sel = "res";
       message += "results from Primer3Plus file";
+      // Messages of earlier results do not belong to these
+      del_all_messages();
       results = {};
       // Show the first pair, as after a run: the file may hold fewer pairs
       // than the pair shown before
@@ -3487,13 +3475,18 @@ function loadP3File(limit,txt) {
     // start from the defaults, so that nothing of the current state stays
     setHTMLParameters(defSet);
     currSet = {};
-  } else if ((sel == "seq") || ((sel == "all") && (limit == "file"))) {
-    if (txt.match(/^SEQUENCE_TEMPLATE=/m) != null) {
-      // Another sequence replaces the one from the genome browser
-      endGenomeBrowserSession();
-      // The first base index of the old sequence does not belong to the new
-      // one. Older files do not hold SEQUENCE_FIRST_BASE_INDEX at all.
-      setHtmlTagValue('SEQUENCE_FIRST_BASE_INDEX', "");
+  } else if ((sel == "seq") || (sel == "res") || ((sel == "all") && (limit == "file"))) {
+    var template = txt.match(/^SEQUENCE_TEMPLATE=(.*)$/m);
+    if (template != null) {
+      // Another sequence replaces the one from the genome browser. Results of
+      // a run in the session hold its sequence: the session goes on.
+      var sameSession = (sel == "res") && hasGenomeBrowserSession() &&
+                        isGenomeBrowserSequence(template[1]);
+      if (!sameSession) {
+        endGenomeBrowserSession();
+      }
+      // Positions of the old sequence do not belong to the new one
+      resetSequencePositions();
     }
   }
   // Files hold Product Size Min/Max as PRIMER_PRODUCT_SIZE_RANGE (see

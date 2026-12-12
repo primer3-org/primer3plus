@@ -58,6 +58,7 @@ LOG_SUM_INTERVAL = 300  # seconds: /statistics summarizes the usage log at most 
 # limits in checkPrimer3Input() in primer3plus.js.
 MAX_TEMPLATE_LENGTH = 100000  # longest SEQUENCE_TEMPLATE in bp (Primer3 and Amplicon3)
 MAX_NUM_RETURN = 100          # most primer pairs a run may return (PRIMER_NUM_RETURN)
+MAX_NUM_RETURN_SEQUENCING = 10000  # for pick_sequencing_primers; createSaveFileString() in primer3plus.js sends 1000
 P3_MEMORY_LIMIT_MB = 250      # address space of primer3_core; 100,000 bp need about 200 MB
 
 # Exit codes of primer3_core and amplicon3_core (p3_exit_codes.h in Primer3 3.0).
@@ -217,10 +218,17 @@ def rewriteLibraries(text):
     return "\n".join(res), None
 
 
+def hideLibraryPaths(text):
+    """Library paths back to the names the page offers (see rewriteLibraries())"""
+    return text.replace(P3_LIB_DIR + os.sep, "")
+
+
 def checkP3Input(text):
     """Check the Primer3 input against the limits of this server.
        Returns an error message, or None if the input may go to Primer3."""
     recordEnded = False
+    highestNumReturn = None
+    task = ""
     for line in text.split("\n"):
         if recordEnded:
             if line.strip() != "":
@@ -235,14 +243,22 @@ def checkP3Input(text):
             if seqLength > MAX_TEMPLATE_LENGTH:
                 return ("Sequence too long (" + "{:,}".format(seqLength) + " bp > " +
                         "{:,}".format(MAX_TEMPLATE_LENGTH) + " bp).")
+        if tag == "PRIMER_TASK":
+            task = val.strip()
         if tag == "PRIMER_NUM_RETURN":
             try:
                 numReturn = int(val.strip())
             except ValueError:
                 continue  # Primer3 reports the illegal value itself
-            if numReturn > MAX_NUM_RETURN:
-                return ("Number To Return too high (" + str(numReturn) + " > " +
-                        str(MAX_NUM_RETURN) + ").")
+            if highestNumReturn is None or numReturn > highestNumReturn:
+                highestNumReturn = numReturn
+    # The limit depends on PRIMER_TASK, which may follow PRIMER_NUM_RETURN
+    limit = MAX_NUM_RETURN
+    if task == "pick_sequencing_primers":
+        limit = MAX_NUM_RETURN_SEQUENCING
+    if highestNumReturn is not None and highestNumReturn > limit:
+        return ("Number To Return too high (" + str(highestNumReturn) + " > " +
+                str(limit) + ").")
     return None
 
 
@@ -721,7 +737,7 @@ def runp3():
                         p3p_err_str += "Runerror: " + errInfo
             if os.path.exists(outfile):
                 with open(outfile, "r") as out:
-                    data = out.read()
+                    data = hideLibraryPaths(out.read())
                     data += "\n" + "P3P_UUID=" + uuidstr + "\n"
                     if not p3p_err_str == "":
                         data += "P3P_ERROR=" + p3p_err_str + "\n"
@@ -784,7 +800,6 @@ def runprefold():
             dat_id = ""
             dat_seq = ""
             dat_use_seq = ""
-            dat_incl = ""
             dat_incl_start = 0
             dat_incl_len = 0
             dat_incl_found = False
@@ -821,13 +836,11 @@ def runprefold():
                                 dat_id = re.sub(r"[^0-9A-Za-z _,\.]", "", curr[1])
                                 data += "SEQUENCE_ID=" + dat_id + "\n"
                             if curr[0] == "SEQUENCE_INCLUDED_REGION":
-                                dat_incl = re.sub(r"[^0-9,]", "", curr[1])
-                                incl_spl = dat_incl.split(",")
+                                incl_spl = curr[1].split(",")
                                 if len(incl_spl) == 2:
-                                    try:
-                                        dat_incl_start = int(incl_spl[0])
-                                        dat_incl_len = int(incl_spl[1])
-                                    except ValueError:
+                                    dat_incl_start = readNumber(incl_spl[0], wholeNumber=True)
+                                    dat_incl_len = readNumber(incl_spl[1], wholeNumber=True)
+                                    if dat_incl_start is None or dat_incl_len is None:
                                         return inputError(PREFOLD_REGION_ERROR)
                                     dat_incl_found = True
                             if curr[0] == "SEQUENCE_TEMPLATE":
@@ -1207,11 +1220,11 @@ def loadServerData():
                 inData = "";
                 if os.path.isfile(infile):
                     with open(infile, "r") as infh:
-                        inData = infh.read()
+                        inData = hideLibraryPaths(infh.read())
                 outData = "";
                 if os.path.isfile(outfile):          
                     with open(outfile, "r") as outfh:
-                        outData = outfh.read()
+                        outData = hideLibraryPaths(outfh.read())
                         outData += "\n" + "P3P_UUID=" + uuid + "\n"
                 logData("Primer3Plus", "Load_Server_Data", "p3p_" + uuid + "_input.txt", uuid)
                 return jsonify({"upfile": upData, "infile": inData, "outfile": outData}), 200
