@@ -164,7 +164,7 @@ function deleteAllPrimers() {
 // main page
 function deleteAllData() {
   localStorage.removeItem("P3M_NEW_DATA");
-  for (var tag in sett) {
+  for (let tag in sett) {
     if (sett.hasOwnProperty(tag)) {
       localStorage.removeItem(tag);
       setHtmlTagValue(tag, sett[tag]);
@@ -175,7 +175,7 @@ function deleteAllData() {
 
 function movePairUp() {
   if (showPrimer > 0) {
-    var ele = primerData[showPrimer - 1];
+    let ele = primerData[showPrimer - 1];
     primerData[showPrimer - 1] = primerData[showPrimer];
     primerData[showPrimer] = ele;
     showPrimer--;
@@ -186,7 +186,7 @@ function movePairUp() {
 
 function movePairDown() {
   if (showPrimer < primerData.length - 1) {
-    var ele = primerData[showPrimer + 1];
+    let ele = primerData[showPrimer + 1];
     primerData[showPrimer + 1] = primerData[showPrimer];
     primerData[showPrimer] = ele;
     showPrimer++;
@@ -301,8 +301,8 @@ function refresh_message(level) {
     box.innerHTML = "\n";
     el.style.display="none";
   } else {
-    var txt = "";
-    for (var i = 0; i < arr.length; i++) {
+    let txt = "";
+    for (let i = 0; i < arr.length; i++) {
       txt += escapeHtml(arr[i]) + "<br />";
     }
     box.innerHTML = txt;
@@ -414,9 +414,9 @@ function checkPrimersP3P() {
   params['SEQUENCE_PRIMER_REVCOMP'] = getHtmlTagValue('P3M_RIGHT_SEQUENCE');
   params['SEQUENCE_TEMPLATE'] = getHtmlTagValue('P3M_AMPLICON_CALC');
   params['PRIMER_TASK'] = 'check_primers';
-  for(var key in params) {
+  for(let key in params) {
     if(params.hasOwnProperty(key)) {
-      var hiddenField = document.createElement("input");
+      let hiddenField = document.createElement("input");
       hiddenField.setAttribute("type", "hidden");
       hiddenField.setAttribute("name", key);
       hiddenField.setAttribute("value", params[key]);
@@ -485,9 +485,9 @@ function blastPrimersNcbi() {
   params['USER_TYPE'] = '2';
   params['WORD_SIZE'] = '7';
   params['dbtype'] = 'hc';
-  for(var key in params) {
+  for(let key in params) {
     if(params.hasOwnProperty(key)) {
-      var hiddenField = document.createElement("input");
+      let hiddenField = document.createElement("input");
       hiddenField.setAttribute("type", "hidden");
       hiddenField.setAttribute("name", key);
       hiddenField.setAttribute("value", params[key]);
@@ -518,7 +518,7 @@ function updateList() {
   retHTML += '    <td><strong>Reverse Primer</strong></td>\n';
   retHTML += '  </tr>\n';
 
-  for (var i = 0 ; i < primerData.length ; i++) {
+  for (let i = 0 ; i < primerData.length ; i++) {
     retHTML += '  <tr>\n';
     retHTML += '    <td><input data-p3m-select="' + i + '" ';
     if (primerData[i].hasOwnProperty('selected') &&
@@ -633,14 +633,14 @@ function updateOrderList() {
     return;
   }
   var order = "";
-  for (var i = 0 ; i < primerData.length ; i++) {
+  for (let i = 0 ; i < primerData.length ; i++) {
     if (primerData[i].hasOwnProperty('selected') &&
         (primerData[i]['selected'] == "1")) {
-      var acSpace = getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_SPACER");
-      var pName = primerData[i]['id'].replace(/\s/g, acSpace);
+      let acSpace = getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_SPACER");
+      let pName = primerData[i]['id'].replace(/\s/g, acSpace);
       if (primerData[i].hasOwnProperty('forwardPrimer') &&
           (primerData[i]['forwardPrimer'] != "")) {
-	var toAdd = acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_LEFT");
+	let toAdd = acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_LEFT");
 	if (pName.endsWith(toAdd)) {
           order += pName + " ";
 	} else {
@@ -650,7 +650,7 @@ function updateOrderList() {
       }
       if (primerData[i].hasOwnProperty('probe1') &&
           (primerData[i]['probe1'] != "")) {
-        var toAdd = acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_INTERNAL");
+        let toAdd = acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_INTERNAL");
         if (pName.endsWith(toAdd)) {
           order += pName + " ";
         } else {
@@ -660,7 +660,7 @@ function updateOrderList() {
       }
       if (primerData[i].hasOwnProperty('reversePrimer') &&
           (primerData[i]['reversePrimer'] != "")) {
-        var toAdd = acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_RIGHT");
+        let toAdd = acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_RIGHT");
         if (pName.endsWith(toAdd)) {
           order += pName + " ";
         } else {
@@ -690,7 +690,7 @@ function updateSelectedPrimer() {
   if ((showPrimer < primerData.length) &&
       (primerData[showPrimer].hasOwnProperty('amplicon')) &&
       (primerData[showPrimer]['amplicon'] != ""))  {
-    var value = (primerData[showPrimer]['forwardPrimer'] || "") + primerData[showPrimer]['amplicon'];
+    let value = (primerData[showPrimer]['forwardPrimer'] || "") + primerData[showPrimer]['amplicon'];
     value += reverseComplement(primerData[showPrimer]['reversePrimer'] || "");
     setHtmlTagValue('P3M_AMPLICON_CALC', value);
   } else {
@@ -712,9 +712,9 @@ function saveAdd(count, tag, id) {
 // <a id="TAG_HELP"> links to the entry of TAG on the help page
 function linkHelpTags() {
   var linkRoot = `${HELP_LINK_URL}#`;
-  for (var tag in sett) {
+  for (let tag in sett) {
     if (sett.hasOwnProperty(tag)) {
-      var pageElement = document.getElementById(tag + '_HELP');
+      let pageElement = document.getElementById(tag + '_HELP');
       if (pageElement !== null) {
         pageElement.href = linkRoot + tag;
         pageElement.target = "p3p_help";
@@ -726,7 +726,7 @@ function linkHelpTags() {
 function getHtmlTagValue(tag) {
   var pageElement = document.getElementById(tag);
   if (pageElement !== null) {
-    var tagName = pageElement.tagName.toLowerCase();
+    let tagName = pageElement.tagName.toLowerCase();
     if (tagName === 'textarea') {
       return pageElement.value;
     }
@@ -736,7 +736,7 @@ function getHtmlTagValue(tag) {
     if (tagName === 'input') {
       // The property, not the attribute: Parcel's HTML minifier removes
       // type="text" as the default, and .type is "text" then
-      var type = pageElement.type;
+      let type = pageElement.type;
       if (type == 'checkbox') {
         if (pageElement.checked == true) {
           return "1";
@@ -763,7 +763,7 @@ function setHtmlTagValue(tag, value) {
   var pageElement = document.getElementById(tag);
   value = value.replace(/\s*$/, "");
   if (pageElement !== null) {
-    var tagName = pageElement.tagName.toLowerCase();
+    let tagName = pageElement.tagName.toLowerCase();
     if (tagName === 'textarea') {
       pageElement.value = value;
       return true;
@@ -773,7 +773,7 @@ function setHtmlTagValue(tag, value) {
         pageElement.selectedIndex = 0;
         return true;
       } else {
-        for (var i = 0; i < pageElement.options.length; i++) {
+        for (let i = 0; i < pageElement.options.length; i++) {
           if (pageElement.options[i].value == value) {
             pageElement.selectedIndex = i;
             return true;
@@ -785,9 +785,9 @@ function setHtmlTagValue(tag, value) {
     if (tagName === 'input') {
       // The property, not the attribute: Parcel's HTML minifier removes
       // type="text" as the default, and .type is "text" then
-      var type = pageElement.type;
+      let type = pageElement.type;
       if (type == 'checkbox') {
-        var uVal = parseInt(value);
+        let uVal = parseInt(value);
         if (uVal != 0) {
           pageElement.checked = true;
           return true;
@@ -858,7 +858,7 @@ function readStoredPrimers() {
 // Puts the entries read from a file in front of the list
 function addLoadedEntries(rawList, message) {
   var cleaned = cleanPrimerList(rawList, primerData, false);
-  for (var i = 0 ; i < primerData.length ; i++) {
+  for (let i = 0 ; i < primerData.length ; i++) {
     cleaned.entries.push(primerData[i]);
   }
   primerData = cleaned.entries;
@@ -880,8 +880,8 @@ function cleanPrimerList(rawList, otherEntries, keepEmpty) {
   if (!Array.isArray(rawList)) {
     return result;
   }
-  for (var i = 0; i < rawList.length; i++) {
-    var entry = cleanPrimerEntry(rawList[i]);
+  for (let i = 0; i < rawList.length; i++) {
+    let entry = cleanPrimerEntry(rawList[i]);
     if ((entry === null) || (!keepEmpty && !hasPrimerSequence(entry))) {
       result.skipped++;
     } else {
@@ -898,9 +898,9 @@ function cleanPrimerEntry(raw) {
     return null;
   }
   var entry = {};
-  for (var i = 0; i < P3M_ENTRY_FIELDS.length; i++) {
-    var field = P3M_ENTRY_FIELDS[i];
-    var value = "";
+  for (let i = 0; i < P3M_ENTRY_FIELDS.length; i++) {
+    let field = P3M_ENTRY_FIELDS[i];
+    let value = "";
     // call(): a file may hold a field named "hasOwnProperty"
     if (Object.prototype.hasOwnProperty.call(raw, field)) {
       value = fieldToText(raw[field]);
@@ -948,7 +948,7 @@ function nameUnnamedEntries(entries, otherEntries) {
   addNamesToSet(takenNames, entries);
   addNamesToSet(takenNames, otherEntries);
   var number = 1;
-  for (var i = 0; i < entries.length; i++) {
+  for (let i = 0; i < entries.length; i++) {
     if (entries[i]["id"] == "") {
       while (takenNames.has("Unnamed_" + number)) {
         number++;
@@ -960,7 +960,7 @@ function nameUnnamedEntries(entries, otherEntries) {
 }
 
 function addNamesToSet(nameSet, entries) {
-  for (var i = 0; i < entries.length; i++) {
+  for (let i = 0; i < entries.length; i++) {
     nameSet.add(entries[i]["id"]);
   }
 }
@@ -983,8 +983,8 @@ function initLoadFile() {
 function runLoadFile(f) {
   var file = f.target.files[0];
   if (file) { // && file.type.match("text/*")) {
-    var reader = new FileReader();	  
-    var fileName = file.name.toLowerCase();
+    let reader = new FileReader();	  
+    let fileName = file.name.toLowerCase();
     if (fileName.endsWith(".rdml") || fileName.endsWith(".rdm")) {
       reader.onload = function(event) {
         var blob = event.target.result;
@@ -1026,11 +1026,11 @@ function loadRDMLContent(data) {
   }
   var newData = [];
   var tar = xmlDoc.getElementsByTagName("target");
-  for (var i = 0 ; i < tar.length; i++) {
-    var currSet = {};
+  for (let i = 0 ; i < tar.length; i++) {
+    let currSet = {};
     if (tar[i].getAttribute('id')) {
       currSet['id'] = tar[i].getAttribute('id');
-      var desc = tar[i].getElementsByTagName('description');
+      let desc = tar[i].getElementsByTagName('description');
       if (desc.length > 0) {
         // textContent: an empty element gives ""
         desc = desc[0].textContent;
@@ -1042,22 +1042,22 @@ function loadRDMLContent(data) {
           currSet['description'] = desc;
         }
       }
-      var fw = tar[i].getElementsByTagName('forwardPrimer');
+      let fw = tar[i].getElementsByTagName('forwardPrimer');
       if (fw.length > 0) {
         fw = fw[0].getElementsByTagName('sequence')[0].textContent;
         currSet['forwardPrimer'] = fw;
       }
-      var pr = tar[i].getElementsByTagName('probe1');
+      let pr = tar[i].getElementsByTagName('probe1');
       if (pr.length > 0) {
         pr = pr[0].getElementsByTagName('sequence')[0].textContent;
         currSet['probe1'] = pr;
       }
-      var rv = tar[i].getElementsByTagName('reversePrimer');
+      let rv = tar[i].getElementsByTagName('reversePrimer');
       if (rv.length > 0) {
         rv = rv[0].getElementsByTagName('sequence')[0].textContent;
         currSet['reversePrimer'] = rv;
       }
-      var amp = tar[i].getElementsByTagName('amplicon');
+      let amp = tar[i].getElementsByTagName('amplicon');
       if (amp.length > 0) {
         amp = amp[0].getElementsByTagName('sequence')[0].textContent;
         // Cut off only the primers the entry has
@@ -1065,7 +1065,7 @@ function loadRDMLContent(data) {
           amp = amp.substring(currSet['forwardPrimer'].length);
         }
         if (currSet['reversePrimer']) {
-          var revEnd = reverseComplement(currSet['reversePrimer']);
+          let revEnd = reverseComplement(currSet['reversePrimer']);
           if (amp.endsWith(revEnd)) {
             amp = amp.substring(0, amp.length - revEnd.length);
           }
@@ -1122,9 +1122,9 @@ function readFastaEntries(fileLines) {
   var records = readFastaRecords(fileLines);
   var entries = [];
   var lastByName = new Map();
-  for (var i = 0; i < records.length; i++) {
-    var kind = fastaRecordKind(records[i].name);
-    var entry = null;
+  for (let i = 0; i < records.length; i++) {
+    let kind = fastaRecordKind(records[i].name);
+    let entry = null;
     if ((kind.base != "") && lastByName.has(kind.base)) {
       entry = lastByName.get(kind.base);
       if (!fieldsFreeFrom(entry, kind.index)) {
@@ -1147,8 +1147,8 @@ function readFastaEntries(fileLines) {
 function readFastaRecords(fileLines) {
   var records = [];
   var current = null;
-  for (var i = 0; i < fileLines.length; i++) {
-    var line = fileLines[i];
+  for (let i = 0; i < fileLines.length; i++) {
+    let line = fileLines[i];
     if (line.startsWith(">")) {
       current = {name: line.substring(1).trim(), sequence: ""};
       records.push(current);
@@ -1157,7 +1157,7 @@ function readFastaRecords(fileLines) {
     }
   }
   var withSequence = [];
-  for (var j = 0; j < records.length; j++) {
+  for (let j = 0; j < records.length; j++) {
     if (records[j].sequence != "") {
       withSequence.push(records[j]);
     }
@@ -1173,12 +1173,12 @@ function fastaRecordKind(name) {
   var acSpace = getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_SPACER");
   var result = {index: 0, base: name};
   var bestLength = 0;
-  for (var k = 0; k < P3M_FASTA_KINDS.length; k++) {
-    var acronym = getHtmlTagValue(P3M_FASTA_KINDS[k].acronym);
+  for (let k = 0; k < P3M_FASTA_KINDS.length; k++) {
+    let acronym = getHtmlTagValue(P3M_FASTA_KINDS[k].acronym);
     if (acronym == "") {
       continue;
     }
-    var ending = acSpace + acronym;
+    let ending = acSpace + acronym;
     if ((name.length > ending.length) && name.endsWith(ending) && (ending.length > bestLength)) {
       result = {index: k, base: name.slice(0, name.length - ending.length)};
       bestLength = ending.length;
@@ -1190,7 +1190,7 @@ function fastaRecordKind(name) {
 // True if the entry has no sequence in the field of P3M_FASTA_KINDS[index]
 // or in a later one
 function fieldsFreeFrom(entry, index) {
-  for (var k = index; k < P3M_FASTA_KINDS.length; k++) {
+  for (let k = index; k < P3M_FASTA_KINDS.length; k++) {
     if (entry[P3M_FASTA_KINDS[k].field] != "") {
       return false;
     }
@@ -1218,12 +1218,12 @@ function saveFileJson() {
 
 function saveFileFasta() {
   var ret = "";
-  for (var i = 0 ; i < primerData.length ; i++) {
-    var acSpace = getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_SPACER");
-    var pName = primerData[i]['id'].replace(/\s/g, acSpace);
+  for (let i = 0 ; i < primerData.length ; i++) {
+    let acSpace = getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_SPACER");
+    let pName = primerData[i]['id'].replace(/\s/g, acSpace);
     if (primerData[i].hasOwnProperty('forwardPrimer') &&
         (primerData[i]['forwardPrimer'] != "")) {
-      var toAdd = acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_LEFT");
+      let toAdd = acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_LEFT");
       if (pName.endsWith(toAdd)) {
         ret += ">" + pName + "\n";
       } else {
@@ -1233,7 +1233,7 @@ function saveFileFasta() {
     }
     if (primerData[i].hasOwnProperty('probe1') &&
         (primerData[i]['probe1'] != "")) {
-      var toAdd = acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_INTERNAL");
+      let toAdd = acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_INTERNAL");
       if (pName.endsWith(toAdd)) {
         ret += ">" + pName + "\n";
       } else {
@@ -1243,7 +1243,7 @@ function saveFileFasta() {
     }
     if (primerData[i].hasOwnProperty('reversePrimer') &&
         (primerData[i]['reversePrimer'] != "")) {
-      var toAdd = acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_RIGHT");
+      let toAdd = acSpace + getHtmlTagValue("P3P_PRIMER_NAME_ACRONYM_RIGHT");
       if (pName.endsWith(toAdd)) {
         ret += ">" + pName + "\n";
       } else {
@@ -1259,15 +1259,15 @@ function saveFileFasta() {
 // name that was used before gets the first free ending _2, _3, ...
 function uniqueTargetIds() {
   var allNames = new Set();
-  for (var i = 0; i < primerData.length; i++) {
+  for (let i = 0; i < primerData.length; i++) {
     allNames.add(primerData[i]['id']);
   }
   var written = new Set();
   var targetIds = [];
-  for (var i = 0; i < primerData.length; i++) {
-    var name = primerData[i]['id'];
+  for (let i = 0; i < primerData.length; i++) {
+    let name = primerData[i]['id'];
     if (written.has(name)) {
-      var number = 2;
+      let number = 2;
       while (allNames.has(name + "_" + number) || written.has(name + "_" + number)) {
         number++;
       }
@@ -1290,8 +1290,8 @@ function saveFileRdml() {
     ret += "<dye id='unknown'/>\n";
   }
   var targetIds = uniqueTargetIds();
-  for (var i = 0 ; i < primerData.length ; i++) {
-    var select = "";
+  for (let i = 0 ; i < primerData.length ; i++) {
+    let select = "";
     if (primerData[i].hasOwnProperty('selected') &&
         (primerData[i]['selected'] == "1")) {
       select = " - display as selected";
@@ -1370,8 +1370,8 @@ const COMPLEMENT_BASES = {
 // become N. Whitespace is no base and is left out. Lower case stays lower case.
 function reverseComplement(seq) {
   var revComp = "";
-  for (var i = seq.length - 1; i >= 0; i--) {
-    var base = seq.charAt(i);
+  for (let i = seq.length - 1; i >= 0; i--) {
+    let base = seq.charAt(i);
     if (/\s/.test(base)) {
       continue;
     }

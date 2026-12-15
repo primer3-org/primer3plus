@@ -151,7 +151,7 @@ function loadSetFileFromServer() {
           loadP3File("set", res.data);
           currSetName = fileName;
           // Not every page has the debug fields (primer3compareFiles.html has none)
-          var dbgIn = document.getElementById('P3P_DEBUG_TXT_INPUT');
+          let dbgIn = document.getElementById('P3P_DEBUG_TXT_INPUT');
           if (dbgIn !== null) {
             dbgIn.value = res.data;
           }
@@ -231,10 +231,10 @@ function runPrimer3() {
           rawResults = res.data.outfile;
           document.getElementById('P3P_DEBUG_TXT_OUTPUT').value = rawResults;
           results = {};
-          var fileLines = rawResults.split('\n');
-          for (var i = 0; i < fileLines.length; i++) {
+          let fileLines = rawResults.split('\n');
+          for (let i = 0; i < fileLines.length; i++) {
             if ((fileLines[i].match(/=/) != null) && (fileLines[i] != "") && (fileLines[i] != "=")) {
-              var pos = fileLines[i].indexOf('=');
+              let pos = fileLines[i].indexOf('=');
               results[fileLines[i].substring(0, pos)] = fileLines[i].substring(pos + 1);
             }
           }
@@ -242,8 +242,8 @@ function runPrimer3() {
           // the input and only sends messages for the message area
           if (!results.hasOwnProperty("P3P_UUID")) {
             if (results.hasOwnProperty("P3P_ERROR")) {
-              var errLines = results["P3P_ERROR"].split(';');
-              for (var i = 0; i < errLines.length; i++) {
+              let errLines = results["P3P_ERROR"].split(';');
+              for (let i = 0; i < errLines.length; i++) {
                 add_message("err", errLines[i]);
               }
             }
@@ -282,12 +282,12 @@ function runPrefold() {
     return;
   }
   if (seq.length > 2000) {
-    var incl = getHtmlTagValue("SEQUENCE_INCLUDED_REGION");
+    let incl = getHtmlTagValue("SEQUENCE_INCLUDED_REGION");
     if (incl == "") {
       add_message("err","Primer3Prefold requires one included region of at most 2,000 bp.");
       return;
     }
-    var incArr = incl.split(",");
+    let incArr = incl.split(",");
     if ((incArr.length != 2) || (parseInt(incArr[1]) > 2000)) {
       add_message("err","Primer3Prefold requires one included region of at most 2,000 bp.");
       return;
@@ -318,10 +318,10 @@ function runPrefold() {
           rawResults = res.data.outfile;
           document.getElementById('P3P_DEBUG_TXT_OUTPUT').value = rawResults;
           results = {};
-          var fileLines = rawResults.split('\n');
-          for (var i = 0; i < fileLines.length; i++) {
+          let fileLines = rawResults.split('\n');
+          for (let i = 0; i < fileLines.length; i++) {
             if ((fileLines[i].match(/=/) != null) && (fileLines[i] != "") && (fileLines[i] != "=")) {
-              var pos = fileLines[i].indexOf('=');
+              let pos = fileLines[i].indexOf('=');
               results[fileLines[i].substring(0, pos)] = fileLines[i].substring(pos + 1);
             }
           }
@@ -383,10 +383,10 @@ function runAmplicon3() {
           rawResults = res.data.outfile;
           document.getElementById('P3P_DEBUG_TXT_OUTPUT').value = rawResults;
           results = {};
-          var fileLines = rawResults.split('\n');
-          for (var i = 0; i < fileLines.length; i++) {
+          let fileLines = rawResults.split('\n');
+          for (let i = 0; i < fileLines.length; i++) {
             if ((fileLines[i].match(/=/) != null) && (fileLines[i] != "") && (fileLines[i] != "=")) {
-              var pos = fileLines[i].indexOf('=');
+              let pos = fileLines[i].indexOf('=');
               results[fileLines[i].substring(0, pos)] = fileLines[i].substring(pos + 1);
             }
           }
@@ -438,14 +438,14 @@ function checkForUUID() {
           if (res.status === 200) {
             if (res.data.upfile	!= "") {
               loadP3File("silent",res.data.upfile);
-              var sequence = getHtmlTagValue('SEQUENCE_TEMPLATE');
-              var exonEle = document.getElementById('P3P_GB_EXONS');
+              let sequence = getHtmlTagValue('SEQUENCE_TEMPLATE');
+              let exonEle = document.getElementById('P3P_GB_EXONS');
               // Only an upload from the UCSC Genome Browser has a position
-              var fromGB = (exonEle !== null) && (getHtmlTagValue('P3P_GB_POSITION') != "");
+              let fromGB = (exonEle !== null) && (getHtmlTagValue('P3P_GB_POSITION') != "");
               if (fromGB) {
                 // P3P_GB_EXONS keeps the cleaned list in every mode, so that
                 // a complete file restores it
-                var exons = pocGenomeBrowserCleanORF(exonEle.value);
+                let exons = pocGenomeBrowserCleanORF(exonEle.value);
                 setHtmlTagValue('P3P_GB_EXONS', exons);
                 // The field defaults to "+": empty means the upload gave no strand
                 if (!(/^P3P_GB_ORIENTATION=/m.test(res.data.upfile))) {
@@ -454,7 +454,7 @@ function checkForUUID() {
                 // The genomic sequence: the buttons build the templates from
                 // it, and checkRegionsfromSeq() compares a changed template
                 // with it
-                var rawEle = document.getElementById('P3P_GB_RAW_SEQUENCE');
+                let rawEle = document.getElementById('P3P_GB_RAW_SEQUENCE');
                 if (rawEle !== null) {
                   rawEle.value = sequence;
                 }
@@ -479,10 +479,10 @@ function checkForUUID() {
               rawResults = res.data.outfile;
               document.getElementById('P3P_DEBUG_TXT_OUTPUT').value = rawResults;
               results = {};
-              var fileLines = rawResults.split('\n');
-              for (var i = 0; i < fileLines.length; i++) {
+              let fileLines = rawResults.split('\n');
+              for (let i = 0; i < fileLines.length; i++) {
                 if ((fileLines[i].match(/=/) != null) && (fileLines[i] != "") && (fileLines[i] != "=")) {
-                  var pos = fileLines[i].indexOf('=');
+                  let pos = fileLines[i].indexOf('=');
                   results[fileLines[i].substring(0, pos)] = fileLines[i].substring(pos + 1);
                 }
               }
@@ -527,7 +527,7 @@ function endGenomeBrowserSession() {
   var gbTags = ["P3P_GB_RETURN_PATH", "P3P_GB_DB", "P3P_GB_POSITION", "P3P_GB_EXONS",
                 "P3P_GB_RAW_SEQUENCE", "P3P_GB_ORIENTATION", "P3P_GB_FILE",
                 "SEQUENCE_FIRST_BASE_INDEX"];
-  for (var i = 0; i < gbTags.length; i++) {
+  for (let i = 0; i < gbTags.length; i++) {
     setHtmlTagValue(gbTags[i], "");
   }
   showGenomeBrowserState();
@@ -551,7 +551,7 @@ function isGenomeBrowserSequence(seq) {
   var raw = getHtmlTagValue('P3P_GB_RAW_SEQUENCE');
   var upperSeq = seq.toUpperCase();
   if (raw == "") {
-    var region = readGbPosition();
+    let region = readGbPosition();
     if (region === null) {
       return false;
     }
@@ -580,20 +580,19 @@ function showGenomeBrowserButtons() {
     exons = "";
   }
   if (exons != "") {
-    var dButton = document.getElementById('P3P_ACTION_GB_LOAD_SINGLE_EXON');
+    let dButton = document.getElementById('P3P_ACTION_GB_LOAD_SINGLE_EXON');
     if (dButton !== null) {
-      var i;
-      for(i = dButton.options.length - 1; i >= 0; i--) {
+      for(let i = dButton.options.length - 1; i >= 0; i--) {
         dButton.remove(i);
       }
-      var exonList = exons.split(',');
-      var opt1 = document.createElement('option');
+      let exonList = exons.split(',');
+      let opt1 = document.createElement('option');
       opt1.value = 0;
       opt1.innerHTML = "Choose Exon";
       dButton.appendChild(opt1);
-      var orientation = getHtmlTagValue('P3P_GB_ORIENTATION');
-      for (i = 0; i < exonList.length; i++) {
-        var opt = document.createElement('option');
+      let orientation = getHtmlTagValue('P3P_GB_ORIENTATION');
+      for (let i = 0; i < exonList.length; i++) {
+        let opt = document.createElement('option');
         opt.value = exonList[i];
         // exonList may come from a loaded file: write it as text, not as HTML.
         // On the minus strand the exons count from the right.
@@ -615,23 +614,23 @@ function showGenomeBrowserButtons() {
 function pocGenomeBrowserCleanORF(exons) {
   var retExons = "";
   if (exons != "") {
-    var exonList = exons.split(',');
-    var lastPos = Infinity;
-    var lastStart = 0;
-    var printed = 1;
-    var sumLen = 0;
+    let exonList = exons.split(',');
+    let lastPos = Infinity;
+    let lastStart = 0;
+    let printed = 1;
+    let sumLen = 0;
 
-    for (var i = 0; i < exonList.length; i++) {
+    for (let i = 0; i < exonList.length; i++) {
       if (exonList[i] == "") {
         continue;
       }
-      var curExon = exonList[i].split('-');
+      let curExon = exonList[i].split('-');
       if (curExon.length != 2) {
         continue;
       }
-      var start = parseInt(curExon[0]);
-      var end = parseInt(curExon[0]) + parseInt(curExon[1]);
-      var len = parseInt(curExon[1]);
+      let start = parseInt(curExon[0]);
+      let end = parseInt(curExon[0]) + parseInt(curExon[1]);
+      let len = parseInt(curExon[1]);
       if (sumLen == 0) {
         lastStart = start;
       }
@@ -737,23 +736,23 @@ function pocGenomeBrowserORF(sel) {
   }
   if (exons != "") {
     resetSequencePositions();
-    var orf = splicedOrf(sequence, exons);
+    let orf = splicedOrf(sequence, exons);
     // Upper case like the exons in loadOrfGenome()
-    var exonSeq = orf.sequence.toUpperCase();
-    var exonBound = orf.bounds;
+    let exonSeq = orf.sequence.toUpperCase();
+    let exonBound = orf.bounds;
 
     if (eleSeq !== null) {
       eleSeq.value = exonSeq;
     }
-    var firstBase = 1;
+    let firstBase = 1;
     setHtmlTagValue('SEQUENCE_FIRST_BASE_INDEX', "" + firstBase);
 
     // exonBound[i] bases lie before the junction: the last of them has the
     // position exonBound[i] - 1 + firstBase
-    var overString = "";
-    var tarString = "";
-    for (var i = 0; i < exonBound.length - 1; i++) {
-      var lastBase = exonBound[i] - 1 + firstBase;
+    let overString = "";
+    let tarString = "";
+    for (let i = 0; i < exonBound.length - 1; i++) {
+      let lastBase = exonBound[i] - 1 + firstBase;
       if (i > 0) {
         overString += " ";
         tarString += " ";
@@ -768,19 +767,19 @@ function pocGenomeBrowserORF(sel) {
       overString = "";
     }
 
-    var eleExcl = document.getElementById('SEQUENCE_EXCLUDED_REGION');
+    let eleExcl = document.getElementById('SEQUENCE_EXCLUDED_REGION');
     if (eleExcl !== null) {
       eleExcl.value = "";
     }
-    var eleTar = document.getElementById('SEQUENCE_TARGET');
+    let eleTar = document.getElementById('SEQUENCE_TARGET');
     if (eleTar !== null) {
       eleTar.value = tarString;
     }
-    var eleIncl = document.getElementById('SEQUENCE_INCLUDED_REGION');
+    let eleIncl = document.getElementById('SEQUENCE_INCLUDED_REGION');
     if (eleIncl !== null) {
       eleIncl.value = "";
     }
-    var eleOver = document.getElementById('SEQUENCE_OVERLAP_JUNCTION_LIST');
+    let eleOver = document.getElementById('SEQUENCE_OVERLAP_JUNCTION_LIST');
     if (eleOver !== null) {
       eleOver.value = overString;
     }
@@ -795,16 +794,16 @@ function splicedOrf(sequence, exons) {
   var exonList = exons.split(',');
   var exonSeq = "";
   var exonBound = [];
-  for (var i = 0; i < exonList.length; i++) {
+  for (let i = 0; i < exonList.length; i++) {
     if (exonList[i] == "") {
       continue;
     }
-    var curExon = exonList[i].split('-');
+    let curExon = exonList[i].split('-');
     if (curExon.length != 2) {
       continue;
     }
-    var start = parseInt(curExon[0]);
-    var length = parseInt(curExon[1]);
+    let start = parseInt(curExon[0]);
+    let length = parseInt(curExon[1]);
     exonSeq += sequence.substring(start, start + length);
     exonBound.push(exonSeq.length);
   }
@@ -830,12 +829,12 @@ function loadOrfGenome() {
   var exonSeq = "";
   var lastPos = 0;
   if (exons != "") {
-    var exonList = exons.split(',');
-    for (var i = 0; i < exonList.length; i++) {
+    let exonList = exons.split(',');
+    for (let i = 0; i < exonList.length; i++) {
       if (exonList[i] == "") {
         continue;
       }
-      var curExon = exonList[i].split('-');
+      let curExon = exonList[i].split('-');
       if (parseInt(curExon[0]) > lastPos) {
         exonSeq += sequence.substring(lastPos, parseInt(curExon[0])).toLowerCase();
       }
@@ -874,15 +873,15 @@ function loadOrfSingleExon() {
   var sequence = getHtmlTagValue('P3P_GB_RAW_SEQUENCE');
   var dButton = document.getElementById('P3P_ACTION_GB_LOAD_SINGLE_EXON');
   if (dButton !== null) {
-    var value = dButton.value;
-    var curExon = value.split('-');
+    let value = dButton.value;
+    let curExon = value.split('-');
     if (curExon.length != 2) {
       return;
     }
     loadOrfGenome();
-    var seq_len = sequence.length;
-    var pos = parseInt(curExon[0]);
-    var len = parseInt(curExon[1]);
+    let seq_len = sequence.length;
+    let pos = parseInt(curExon[0]);
+    let len = parseInt(curExon[1]);
     if (len > 9000) {
       return;
     }
@@ -891,23 +890,23 @@ function loadOrfSingleExon() {
     }
     // pos is a 0-based offset into the genomic sequence, loadOrfGenome()
     // set the matching first base index
-    var firstBase = genomeBrowserFirstBase();
-    var eleTar = document.getElementById('SEQUENCE_TARGET');
+    let firstBase = genomeBrowserFirstBase();
+    let eleTar = document.getElementById('SEQUENCE_TARGET');
     if (eleTar !== null) {
       eleTar.value = (pos + firstBase) + "," + len;
     }
     if (seq_len > 9000) {
-      var rest = parseInt((9000 - len) / 2);
-      var start = pos - rest;
+      let rest = parseInt((9000 - len) / 2);
+      let start = pos - rest;
       if (start < 0) {
         start = 0;
       }
-      var end = pos + len + rest;
+      let end = pos + len + rest;
       if (end > seq_len) {
         end = seq_len;
       }
 
-      var eleIncl = document.getElementById('SEQUENCE_INCLUDED_REGION');
+      let eleIncl = document.getElementById('SEQUENCE_INCLUDED_REGION');
       if (eleIncl !== null) {
         eleIncl.value = (start + firstBase) + "," + (end - start);
       }
@@ -935,15 +934,14 @@ function initRunPrimer3() {
   }
   var dButton = document.getElementById('P3P_ACTION_GB_LOAD_SINGLE_EXON');
   if (dButton !== null) {
-    var i;
-    for(i = dButton.options.length - 1; i >= 0; i--) {
+    for(let i = dButton.options.length - 1; i >= 0; i--) {
       dButton.remove(i);
     }
-    var opt = document.createElement('option');
+    let opt = document.createElement('option');
     opt.value = 0;
     opt.innerHTML = "Choose Exon";
     dButton.appendChild(opt);
-    var opt2 = document.createElement('option');
+    let opt2 = document.createElement('option');
     opt2.value = 0;
     opt2.innerHTML = "No Exons loaded!";
     dButton.appendChild(opt2);
@@ -985,8 +983,8 @@ function loadPrimer3Version() {
   if (p3Ver !== null) {
     p3Ver.textContent = "loading ...";
     // Send different data to avoid caching
-    var dt = new Date();
-    var utcDate = dt.toUTCString();
+    let dt = new Date();
+    let utcDate = dt.toUTCString();
     const formData = new FormData();
     formData.append('stufferData', utcDate);
     axios
@@ -1012,20 +1010,20 @@ function processPrefoldData(){
   }
 
   if (results.hasOwnProperty("P3P_ERROR")) {
-    var p3pErrLines = results["P3P_ERROR"].split(';');
-    for (var i = 0; i < p3pErrLines.length; i++) {
+    let p3pErrLines = results["P3P_ERROR"].split(';');
+    for (let i = 0; i < p3pErrLines.length; i++) {
       add_message("err", p3pErrLines[i]);
     }
   }
   if (results.hasOwnProperty("PRIMER_ERROR")) {
-    var p3ErrLines = results["PRIMER_ERROR"].split(';');
-    for (var i = 0; i < p3ErrLines.length; i++) {
+    let p3ErrLines = results["PRIMER_ERROR"].split(';');
+    for (let i = 0; i < p3ErrLines.length; i++) {
       add_message("err", p3ErrLines[i]);
     }
   }
   if (results.hasOwnProperty("PRIMER_WARNING")) {
-    var p3WarnLines = results["PRIMER_WARNING"].split(';');
-    for (var i = 0; i < p3WarnLines.length; i++) {
+    let p3WarnLines = results["PRIMER_WARNING"].split(';');
+    for (let i = 0; i < p3WarnLines.length; i++) {
       add_message("warn", p3WarnLines[i]);
     }
   }
@@ -1068,8 +1066,8 @@ function processAmplicon3Data(){
     browseTabFunctionality('P3P_TAB_RESULTS');
   }
   if (results.hasOwnProperty("P3P_ERROR")) {
-    var inputErrLines = results["P3P_ERROR"].split(';');
-    for (var i = 0; i < inputErrLines.length; i++) {
+    let inputErrLines = results["P3P_ERROR"].split(';');
+    for (let i = 0; i < inputErrLines.length; i++) {
       add_message("err", inputErrLines[i]);
     }
   }
@@ -1078,10 +1076,11 @@ function processAmplicon3Data(){
   if (!results.hasOwnProperty("P3P_UUID")) {
     return;
   }
+  var returnHTML = "";
   if (results.hasOwnProperty("AMPLICON_ERROR")) {
-    var p3pErrLines = results["AMPLICON_ERROR"].split(';');
-    var returnHTML = '<p style="padding: 20px">\n';
-    for (var i = 0; i < p3pErrLines.length; i++) {
+    let p3pErrLines = results["AMPLICON_ERROR"].split(';');
+    returnHTML = '<p style="padding: 20px">\n';
+    for (let i = 0; i < p3pErrLines.length; i++) {
       add_message("err", p3pErrLines[i]);
       returnHTML += escapeHtml(p3pErrLines[i]) + '<br />\n';
     }
@@ -1166,7 +1165,7 @@ function createSVG(amp_temp, amp_vals, melt) {
   var col = "blue"
   if (melt == false) {
     winYend = 0.0;
-    for (var i = 0; i < amp_vals.length; i++) {
+    for (let i = 0; i < amp_vals.length; i++) {
       if (parseFloat(amp_vals[i]) > winYend) {
         winYend = parseFloat(amp_vals[i])
       }
@@ -1183,29 +1182,29 @@ function createSVG(amp_temp, amp_vals, melt) {
   var tempMax = 100.0;
   var retVal = "<polyline fill='none' stroke-linejoin='round' stroke='";
   retVal +=  col + "' stroke-width='1.2' points='";
-  for (var i = 0; i < amp_vals.length; i++) {
-      var xPos = parseFloat(amp_temp[i] - tempMin) / (tempMax - tempMin) * 500;
-      var yPos = 300 - parseFloat(amp_vals[i]) / winYend * 300;
+  for (let i = 0; i < amp_vals.length; i++) {
+      let xPos = parseFloat(amp_temp[i] - tempMin) / (tempMax - tempMin) * 500;
+      let yPos = 300 - parseFloat(amp_vals[i]) / winYend * 300;
       retVal += xPos + "," + yPos + " ";
   }
   retVal += "' />";
   // The X-Axis
   var xStep = 5;
-  for (var i = 0; (i * xStep + tempMin) < (tempMax + xStep); i++) {
-      var xPos = (i * xStep) / (tempMax - tempMin) * 500;
+  for (let i = 0; (i * xStep + tempMin) < (tempMax + xStep); i++) {
+      let xPos = (i * xStep) / (tempMax - tempMin) * 500;
       retVal += "<line x1='" + xPos + "' y1='300' x2='" + xPos + "' y2='" + 307 + "' stroke-width='2' stroke='black' />";
       retVal += "<text x='" + xPos + "' y='" + 326;
       retVal += "' font-family='Arial' font-size='15' fill='black' text-anchor='middle'>";
       retVal += (i * xStep + tempMin) + "</text>";
   }
   // The Y-Axis
-  for (var i = 0; i *  winYstep < winYend + winYstep; i++) {
-      var yPos = 300 - (i *  winYstep) / winYend * 300; 
+  for (let i = 0; i *  winYstep < winYend + winYstep; i++) {
+      let yPos = 300 - (i *  winYstep) / winYend * 300; 
       retVal += "<line x1='0' y1='" + yPos;
       retVal += "' x2='-7' y2='" + yPos + "' stroke-width='2' stroke='black' />";
       retVal += "<text x='-11' y='" + (yPos + 3);
       retVal += "' font-family='Arial' font-size='15' fill='black' text-anchor='end'>";
-      var textValOut = i *  winYstep
+      let textValOut = i *  winYstep
       retVal += textValOut.toFixed(1) + "</text>";
   }
   retVal += "<line x1='0' y1='300' x2='505' y2='300' stroke-width='2' stroke='black' stroke-linecap='square'/>";
@@ -1233,20 +1232,20 @@ function processResData(){
   }
 
   if (results.hasOwnProperty("P3P_ERROR")) {
-    var p3pErrLines = results["P3P_ERROR"].split(';');
-    for (var i = 0; i < p3pErrLines.length; i++) {
+    let p3pErrLines = results["P3P_ERROR"].split(';');
+    for (let i = 0; i < p3pErrLines.length; i++) {
       add_message("err", p3pErrLines[i]);
     }
   }
   if (results.hasOwnProperty("PRIMER_ERROR")) {
-    var p3ErrLines = results["PRIMER_ERROR"].split(';');
-    for (var i = 0; i < p3ErrLines.length; i++) {
+    let p3ErrLines = results["PRIMER_ERROR"].split(';');
+    for (let i = 0; i < p3ErrLines.length; i++) {
       add_message("err", p3ErrLines[i]);
     }
   }
   if (results.hasOwnProperty("PRIMER_WARNING")) {
-    var p3WarnLines = results["PRIMER_WARNING"].split(';');
-    for (var i = 0; i < p3WarnLines.length; i++) {
+    let p3WarnLines = results["PRIMER_WARNING"].split(';');
+    for (let i = 0; i < p3WarnLines.length; i++) {
       add_message("warn", p3WarnLines[i]);
     }
   }
@@ -1403,7 +1402,6 @@ function uploadToPrimer3Manager(){
   if (getHtmlTagValue("P3P_ALL_PRIMERS_SELECTED") == "1") {
     selAll = true;
   }
-  primSet = {};
   var today = new Date();
   var dd = today.getDate();
   var mm = today.getMonth() + 1; //January is 0!
@@ -1415,11 +1413,11 @@ function uploadToPrimer3Manager(){
     mm = '0'+mm
   } 
   if (results.hasOwnProperty("PRIMER_PAIR_NUM_RETURNED") && (parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) > 0 )) {
-    var seq = results["SEQUENCE_TEMPLATE"];
-    var fistBase = resultFirstBase(results);
-    for (var pairCount = 0 ; pairCount < parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) ; pairCount++) {
+    let seq = results["SEQUENCE_TEMPLATE"];
+    let fistBase = resultFirstBase(results);
+    for (let pairCount = 0 ; pairCount < parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) ; pairCount++) {
       if ((results["PRIMER_PAIR_" + pairCount + "_SELECTED"] == "1") || selAll) {
-        var primSet = {};	      
+        let primSet = {};	      
         primSet["forwardPrimer"] = results["PRIMER_LEFT_" + pairCount + "_SEQUENCE"];
         if (results.hasOwnProperty("PRIMER_INTERNAL_" + pairCount + "_SEQUENCE")) {
           primSet["probe1"] = results["PRIMER_INTERNAL_" + pairCount + "_SEQUENCE"];
@@ -1435,16 +1433,16 @@ function uploadToPrimer3Manager(){
       }
     }
   } else {
-    for (var tag in results) {
+    for (let tag in results) {
       if (isPrimerSequenceTag(tag)) {
         // Add the name
-        var nameKeyComplete = tag.split('_');
-        var namePrimerType = nameKeyComplete[1];
-        var nameNumber = nameKeyComplete[2];
-        var nameKeyName = tag.replace(/SEQUENCE$/, "NAME");
-        var nameKeySelected = tag.replace(/SEQUENCE$/, "SELECTED");
+        let nameKeyComplete = tag.split('_');
+        let namePrimerType = nameKeyComplete[1];
+        let nameNumber = nameKeyComplete[2];
+        let nameKeyName = tag.replace(/SEQUENCE$/, "NAME");
+        let nameKeySelected = tag.replace(/SEQUENCE$/, "SELECTED");
         if ((results[nameKeySelected] == "1") || selAll) {
-          var primSet = {};
+          let primSet = {};
           if (namePrimerType == "LEFT" ) {
             primSet["forwardPrimer"] = results[tag];
           } else if (namePrimerType == "INTERNAL") {
@@ -1462,7 +1460,7 @@ function uploadToPrimer3Manager(){
     }
   }
   if (localStorage.getItem("P3M_NEW_DATA")) {
-    for (var i = 0 ; i < clData.length ; i++) {
+    for (let i = 0 ; i < clData.length ; i++) {
       newData.push(clData[i]);
     }
     localStorage.setItem("P3M_ALL_DATA", JSON.stringify(newData));
@@ -1865,29 +1863,29 @@ function partPrimerData(res, nr, type) {
   var retHTML = "";
   if (res.hasOwnProperty("PRIMER_" + type + "_" + nr + "_SEQUENCE") &&
       (res["PRIMER_" + type + "_" + nr + "_SEQUENCE"] != "")) {
-    var primerPos = res["PRIMER_" + type + "_" + nr].split(',');
-    var primerTM  = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_TM"]).toFixed(1);
-    var primerBound = "--";
+    let primerPos = res["PRIMER_" + type + "_" + nr].split(',');
+    let primerTM  = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_TM"]).toFixed(1);
+    let primerBound = "--";
     // Primer3 writes PRIMER_<TYPE>_<n>_BOUND without _TH in both alignment modes
     if (res.hasOwnProperty("PRIMER_" + type + "_" + nr + "_BOUND")) {
       primerBound = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_BOUND"]).toFixed(3);
     }
-    var primerGC  = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_GC_PERCENT"]).toFixed(1);
-    var primerAny = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_SELF_ANY" + thAdd]).toFixed(1);
-    var primerEnd = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_SELF_END" + thAdd]).toFixed(1);
-    var primerTemplateBinding = "";
+    let primerGC  = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_GC_PERCENT"]).toFixed(1);
+    let primerAny = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_SELF_ANY" + thAdd]).toFixed(1);
+    let primerEnd = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_SELF_END" + thAdd]).toFixed(1);
+    let primerTemplateBinding = "";
     if (res.hasOwnProperty("PRIMER_" + type + "_" + nr + "_TEMPLATE_MISPRIMING" + thTmAdd)) {
       primerTemplateBinding = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_TEMPLATE_MISPRIMING" + thTmAdd]).toFixed(1);
     }
-    var primerHairpin = "";
+    let primerHairpin = "";
     if (res["PRIMER_THERMODYNAMIC_OLIGO_ALIGNMENT"] == "1") {
       primerHairpin = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_HAIRPIN_TH"]).toFixed(1);
     }
-    var primerEndStability = -1.0;
+    let primerEndStability = -1.0;
     if (type != "INTERNAL") {
       primerEndStability =Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_END_STABILITY"]).toFixed(1);
     }
-    var primerPenalty = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_PENALTY"]).toFixed(3);
+    let primerPenalty = Number.parseFloat(res["PRIMER_" + type + "_" + nr + "_PENALTY"]).toFixed(3);
 
     retHTML += '  <tr class="p3p_' + cssName + '">\n';
     retHTML += '    <td colspan="2" class="p3p_pair_box_cell">&nbsp;' + writeName  + ' ' + (nr +1) + ':</td>\n';
@@ -1942,8 +1940,8 @@ function partPrimerData(res, nr, type) {
         (res["PRIMER_" + type + "_" + nr + "_POSITION_PENALTY"] != "")) ||
         (res.hasOwnProperty("PRIMER_" + type + "_" + nr + "_MIN_SEQ_QUALITY") &&
         (res["PRIMER_" + type + "_" + nr + "_MIN_SEQ_QUALITY"] != ""))) {
-      var primerPosPen = "";
-      var primerMinSeqQual = "";
+      let primerPosPen = "";
+      let primerMinSeqQual = "";
       if (res.hasOwnProperty("PRIMER_" + type + "_" + nr + "_POSITION_PENALTY") &&
           (res["PRIMER_" + type + "_" + nr + "_POSITION_PENALTY"] != "")) {
         primerPosPen = '<a href="' + linkRoot + 'PRIMER_RIGHT_4_POSITION_PENALTY" target="p3p_help">Position Penalty:</a>&nbsp;&nbsp;';
@@ -2037,14 +2035,14 @@ function createHTMLsequence(res, primerNr) {
   if (res.hasOwnProperty("SEQUENCE_EXCLUDED_REGION") &&
       (res["SEQUENCE_EXCLUDED_REGION"] != "")) {
     targets = res["SEQUENCE_EXCLUDED_REGION"].trim().split(/\s+/);
-    for(var i = 0 ; i < targets.length ; i++) {
+    for(let i = 0 ; i < targets.length ; i++) {
       format = addRegion(format,targets[i],firstBase,"E");
     }
   }
   if (res.hasOwnProperty("SEQUENCE_TARGET") &&
       (res["SEQUENCE_TARGET"] != "")) {
     targets = res["SEQUENCE_TARGET"].trim().split(/\s+/);
-    for(var i = 0 ; i < targets.length ; i++) {
+    for(let i = 0 ; i < targets.length ; i++) {
       format = addRegion(format,targets[i],firstBase,"T");
     }
   }
@@ -2066,7 +2064,7 @@ function createHTMLsequence(res, primerNr) {
   }
   else if (primerNr == -2) {
     // Mark all primers on the sequence e.g. Sequencing
-    var counter = 0;
+    let counter = 0;
     while (res.hasOwnProperty("PRIMER_INTERNAL_" + counter)) {
       format = addRegion(format,res["PRIMER_INTERNAL_" + counter],firstBase,"O");
       counter++;
@@ -2085,7 +2083,7 @@ function createHTMLsequence(res, primerNr) {
   if (res.hasOwnProperty("SEQUENCE_OVERLAP_JUNCTION_LIST") &&
       (res["SEQUENCE_OVERLAP_JUNCTION_LIST"] != "")) {
     targets = res["SEQUENCE_OVERLAP_JUNCTION_LIST"].trim().split(/\s+/);
-    for(var i = 0 ; i < targets.length ; i++) {
+    for(let i = 0 ; i < targets.length ; i++) {
       // Primer3 places the junction to the right of the given base
       format = addRegion(format,"" + parseInt(targets[i]) + ",2",firstBase,"-");
     }
@@ -2101,9 +2099,9 @@ function createHTMLsequence(res, primerNr) {
   resHTML += '  </colgroup>\n';
 
   var preFormat = "J";
-  for (var i = 0 ; i < seq.length ; i++) {
-    var base = seq.charAt(i);
-    var baseFormat = format.charAt(i);
+  for (let i = 0 ; i < seq.length ; i++) {
+    let base = seq.charAt(i);
+    let baseFormat = format.charAt(i);
     if ((i % 50) == 0) {
       resHTML += '  <tr>\n    <td style="text-align: right;">' + (i + firstBase) + '&nbsp;&nbsp;</td>\n    <td>';
     }
@@ -2259,7 +2257,7 @@ function divLongList (res, primerType) {
   retHTML += '  </tr>\n';
   var counter = 0;
   while ((res.hasOwnProperty("PRIMER_" + primerType + "_" + counter)) && (counter < 500)) {
-    var primerPos = res["PRIMER_" + primerType + "_" + counter].split(',');
+    let primerPos = res["PRIMER_" + primerType + "_" + counter].split(',');
     retHTML += '  <tr>\n    <td class="p3p_cell_long_list_l">';
     retHTML += '<input id="PRIMER_' + primerType + "_" + counter + '_SELECTED" data-p3p-result="1" ';
     if (res["PRIMER_" + primerType + "_" + counter + "_SELECTED"] == "1") {
@@ -2276,7 +2274,7 @@ function divLongList (res, primerType) {
     retHTML += '    <td class="p3p_cell_long_list_r">' + Number.parseFloat(res["PRIMER_" + primerType + "_" + counter + "_GC_PERCENT"]).toFixed(1) + '</td>\n';
     retHTML += '    <td class="p3p_cell_long_list_r">' + Number.parseFloat(res["PRIMER_" + primerType + "_" + counter + "_SELF_ANY" + thAdd]).toFixed(1) + '</td>\n';
     retHTML += '    <td class="p3p_cell_long_list_r">' + Number.parseFloat(res["PRIMER_" + primerType + "_" + counter + "_SELF_END" + thAdd]).toFixed(1) + '</td>\n';
-    var primerTemplateBinding = "";
+    let primerTemplateBinding = "";
     if (res.hasOwnProperty("PRIMER_" + primerType + "_" + counter + "_TEMPLATE_MISPRIMING" + thTmAdd)) {
       primerTemplateBinding = Number.parseFloat(res["PRIMER_" + primerType + "_" + counter + "_TEMPLATE_MISPRIMING" + thTmAdd]).toFixed(1);
     }
@@ -2400,42 +2398,42 @@ function calcP3PResultAdditions(){
   }
   if (results.hasOwnProperty("PRIMER_PAIR_NUM_RETURNED") && (parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) > 0 )) {
     // Check Primers may run without a sequence: the pairs then have no amplicon
-    var seq = results["SEQUENCE_TEMPLATE"] || "";
-    var fistBase = resultFirstBase(results);
-    for (var pairCount = 0 ; pairCount < parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) ; pairCount++) {
+    let seq = results["SEQUENCE_TEMPLATE"] || "";
+    let fistBase = resultFirstBase(results);
+    for (let pairCount = 0 ; pairCount < parseInt(results["PRIMER_PAIR_NUM_RETURNED"]) ; pairCount++) {
       // Add the amplicons
-      var left  = results["PRIMER_LEFT_" + pairCount].split(',');
-      var right = results["PRIMER_RIGHT_" + pairCount].split(',');    
-      var start = parseInt(left[0]) + parseInt(left[1]) - fistBase;
-      var end   = parseInt(right[0]) - parseInt(right[1]) - fistBase + 1;
+      let left  = results["PRIMER_LEFT_" + pairCount].split(',');
+      let right = results["PRIMER_RIGHT_" + pairCount].split(',');    
+      let start = parseInt(left[0]) + parseInt(left[1]) - fistBase;
+      let end   = parseInt(right[0]) - parseInt(right[1]) - fistBase + 1;
       // Overlapping primers leave no bases between them
-      var amp = "";
+      let amp = "";
       if (end > start) {
         amp = seq.substring(start, end);
       }
       results["PRIMER_PAIR_" + pairCount + "_AMPLICON"] = amp;
       // Add the name
-      var nameKeyValue = seqName;
+      let nameKeyValue = seqName;
       if ( pairCount != "0" ) {
         nameKeyValue += acSpace + (parseInt(pairCount) + 1);
       }
       results["PRIMER_PAIR_" + pairCount + "_NAME"] = nameKeyValue;
       // Add select value
-      var selValue = "0";
+      let selValue = "0";
       if ( pairCount == 0 ) {
         selValue = "1";
       }
       results["PRIMER_PAIR_" + pairCount + "_SELECTED"] = selValue;
     }
   } else {
-    for (var tag in results) {
+    for (let tag in results) {
       if (isPrimerSequenceTag(tag)) {
         // Add the name
-        var nameKeyComplete = tag.split('_');
-        var namePrimerType = nameKeyComplete[1];
-        var nameNumber = nameKeyComplete[2];
-        var nameKeyName = tag.replace(/SEQUENCE$/, "NAME");
-        var nameKeyValue = seqName;
+        let nameKeyComplete = tag.split('_');
+        let namePrimerType = nameKeyComplete[1];
+        let nameNumber = nameKeyComplete[2];
+        let nameKeyName = tag.replace(/SEQUENCE$/, "NAME");
+        let nameKeyValue = seqName;
         if ( nameNumber != "0" ) {
           nameKeyValue += acSpace + (parseInt(nameNumber) + 1);
         }
@@ -2505,8 +2503,8 @@ function del_message(level) {
 function serverErrorText(response) {
   var data = response.data;
   if (data && Array.isArray(data.errors)) {
-    var titles = [];
-    for (var i = 0; i < data.errors.length; i++) {
+    let titles = [];
+    for (let i = 0; i < data.errors.length; i++) {
       titles.push(data.errors[i].title);
     }
     return titles.join('; ');
@@ -2573,8 +2571,8 @@ function refresh_message(level) {
     box.innerHTML = "\n";
     el.style.display="none";
   } else {
-    var txt = "";
-    for (var i = 0; i < arr.length; i++) {
+    let txt = "";
+    for (let i = 0; i < arr.length; i++) {
       txt += escapeHtml(arr[i]) + "<br />";
     }
     box.innerHTML = txt;
@@ -2616,9 +2614,9 @@ function updateInterface(){
 
 function linkHelpTags() {
   var linkRoot = `${HELP_LINK_URL}#`;
-  for (var tag in defSet) {
+  for (let tag in defSet) {
     if (defSet.hasOwnProperty(tag)) {
-      var pageElement = document.getElementById(tag + '_HELP');
+      let pageElement = document.getElementById(tag + '_HELP');
       if (pageElement !== null) {
         pageElement.href = linkRoot + tag;
         pageElement.target = "p3p_help";
@@ -2632,12 +2630,12 @@ function linkHelpTags() {
     }
   }
   if (debugMode > 1) {
-    var all_elements = document.querySelectorAll('*[id]');
-    for (var i = 0; i < all_elements.length; ++i) {
-      var id_s = all_elements[i].id;
+    let all_elements = document.querySelectorAll('*[id]');
+    for (let i = 0; i < all_elements.length; ++i) {
+      let id_s = all_elements[i].id;
       // A label <a id="TAG_HELP"> only becomes a link if TAG is in def
       if (id_s.endsWith("_HELP") && (all_elements[i].tagName.toLowerCase() == "a")) {
-        var helpTag = id_s.slice(0, -("_HELP".length));
+        let helpTag = id_s.slice(0, -("_HELP".length));
         if (!defSet.hasOwnProperty(helpTag)) {
           add_message("warn","No tag for help element " + id_s + "!");
         }
@@ -2663,8 +2661,8 @@ function linkHelpTags() {
 function addServerFiles() {
   var mis = document.getElementById('PRIMER_MISPRIMING_LIBRARY');
   if (mis !== null) {
-    for (var i = 0; i < misspriming_lib_files.length; i++) {
-      var option = document.createElement("option");
+    for (let i = 0; i < misspriming_lib_files.length; i++) {
+      let option = document.createElement("option");
       option.text = misspriming_lib_files[i].name;
       option.value = misspriming_lib_files[i].file;
       mis.add(option);
@@ -2672,8 +2670,8 @@ function addServerFiles() {
   }
   var misOl = document.getElementById('PRIMER_INTERNAL_MISHYB_LIBRARY');
   if (misOl !== null) {
-    for (var i = 0; i < misspriming_lib_files.length; i++) {
-      var option = document.createElement("option");
+    for (let i = 0; i < misspriming_lib_files.length; i++) {
+      let option = document.createElement("option");
       option.text = misspriming_lib_files[i].name;
       option.value = misspriming_lib_files[i].file;
       misOl.add(option);
@@ -2681,8 +2679,8 @@ function addServerFiles() {
   }
   var set = document.getElementById('P3P_SERVER_SETTINGS_FILE');
   if (set !== null) {
-    for (var i = 0; i < server_setting_files.length; i++) {
-      var option = document.createElement("option");
+    for (let i = 0; i < server_setting_files.length; i++) {
+      let option = document.createElement("option");
       option.text = server_setting_files[i].name;
       option.value = server_setting_files[i].file;
       set.add(option);
@@ -2714,7 +2712,7 @@ function getHtmlTagValue(tag) {
   }
   var pageElement = document.getElementById(tag);
   if (pageElement !== null) {
-    var tagName = pageElement.tagName.toLowerCase();
+    let tagName = pageElement.tagName.toLowerCase();
     if (tagName === 'textarea') {
       if (tag == "SEQUENCE_TEMPLATE") {
         return cleanSeq(pageElement.value);
@@ -2729,7 +2727,7 @@ function getHtmlTagValue(tag) {
     if (tagName === 'input') {
       // The property, not the attribute: Parcel's HTML minifier removes
       // type="text" as the default, and .type is "text" then
-      var type = pageElement.type;
+      let type = pageElement.type;
       if (type == 'checkbox') {
         if (pageElement.checked == true) {
           return "1";
@@ -2758,7 +2756,7 @@ function getHtmlTagValue(tag) {
 function setHTMLParameters(para) {
   currSet = {};
   currSetName = "Default";
-  for (var tag in para) {
+  for (let tag in para) {
     if (para.hasOwnProperty(tag)) {
       currSet[tag] = para[tag][0];
       setHtmlTagValue(tag, para[tag][0]);
@@ -2788,7 +2786,7 @@ function setHtmlTagValue(tag, value) {
   var pageElement = document.getElementById(tag);
   value = value.replace(/\s*$/, "");
   if (pageElement !== null) {
-    var tagName = pageElement.tagName.toLowerCase();
+    let tagName = pageElement.tagName.toLowerCase();
     if (tagName === 'textarea') {
       pageElement.value = value;
       return true;
@@ -2798,7 +2796,7 @@ function setHtmlTagValue(tag, value) {
         pageElement.selectedIndex = 0;
         return true;
       } else {
-        for (var i = 0; i < pageElement.options.length; i++) {
+        for (let i = 0; i < pageElement.options.length; i++) {
           if (pageElement.options[i].value == value) {
             pageElement.selectedIndex = i;
             return true;
@@ -2810,9 +2808,9 @@ function setHtmlTagValue(tag, value) {
     if (tagName === 'input') {
       // The property, not the attribute: Parcel's HTML minifier removes
       // type="text" as the default, and .type is "text" then
-      var type = pageElement.type;
+      let type = pageElement.type;
       if (type == 'checkbox') {
-        var uVal = parseInt(value);
+        let uVal = parseInt(value);
         if (uVal != 0) {
           pageElement.checked = true;
           return true;
@@ -2839,8 +2837,8 @@ function setHtmlTagValue(tag, value) {
 
 function initSelectionFeature() {
   var primerTags = Object.keys(PRIMER_INPUT_NAMES);
-  for (var i = 0; i < primerTags.length; i++) {
-    var primerField = document.getElementById(primerTags[i]);
+  for (let i = 0; i < primerTags.length; i++) {
+    let primerField = document.getElementById(primerTags[i]);
     if (primerField !== null) {
       primerField.addEventListener('change', checkPrimerBases);
     }
@@ -2888,14 +2886,14 @@ function initSelectionFeature() {
     seq.addEventListener('keyup', function (event) {
       if (event.key == "-") {
         event.preventDefault();
-        var seqBox = document.getElementById("SEQUENCE_TEMPLATE");
-        var start = cleanSeq(seqBox.value.substring(0, seqBox.selectionStart));
-        var firstBase = formFirstBase();
+        let seqBox = document.getElementById("SEQUENCE_TEMPLATE");
+        let start = cleanSeq(seqBox.value.substring(0, seqBox.selectionStart));
+        let firstBase = formFirstBase();
         // Primer3 expects the base left of the junction
-        var pos = start.length - 1 + firstBase;
-        var addField = document.getElementById("SEQUENCE_OVERLAP_JUNCTION_LIST");
+        let pos = start.length - 1 + firstBase;
+        let addField = document.getElementById("SEQUENCE_OVERLAP_JUNCTION_LIST");
         if (addField !== null) {
-          var con = addField.value;
+          let con = addField.value;
           if (con == "") {
             addField.value = pos;
           } else {
@@ -2946,8 +2944,8 @@ function checkRegionsfromSeq() {
 // Sets the SEQUENCE_ tags that belong to the bases of the old template back
 // to their defaults (see SEQUENCE_POSITION_TAGS)
 function resetSequencePositions() {
-  for (var i = 0; i < SEQUENCE_POSITION_TAGS.length; i++) {
-    var tag = SEQUENCE_POSITION_TAGS[i];
+  for (let i = 0; i < SEQUENCE_POSITION_TAGS.length; i++) {
+    let tag = SEQUENCE_POSITION_TAGS[i];
     if (defSet.hasOwnProperty(tag)) {
       setHtmlTagValue(tag, defSet[tag][0]);
     }
@@ -2995,7 +2993,7 @@ function notePrimerBases(tag, text) {
 
 function countN(seq) {
   var count = 0;
-  for (var i = 0; i < seq.length; i++) {
+  for (let i = 0; i < seq.length; i++) {
     if ((seq.charAt(i) == "N") || (seq.charAt(i) == "n")) {
       count++;
     }
@@ -3007,13 +3005,13 @@ function countN(seq) {
 // of a loaded file or upload; currSet holds the values as the file gave them
 function noteChangedBasesInFile() {
   if (currSet.hasOwnProperty("SEQUENCE_TEMPLATE")) {
-    var seq = currSet["SEQUENCE_TEMPLATE"];
+    let seq = currSet["SEQUENCE_TEMPLATE"];
     if (convertIupacBases(seq) != seq) {
       noteChangedBases(seq, "sequence");
     }
   }
   var primerTags = Object.keys(PRIMER_INPUT_NAMES);
-  for (var i = 0; i < primerTags.length; i++) {
+  for (let i = 0; i < primerTags.length; i++) {
     if (currSet.hasOwnProperty(primerTags[i])) {
       notePrimerBases(primerTags[i], currSet[primerTags[i]]);
     }
@@ -3041,8 +3039,8 @@ function readRegionsfromSeq() {
   var exc_sec = 0;
   var tar_sec = 0;
   var inc_sec = 0;
-  for (var i = 0 ; i < seq.length ; i++) {
-    var letter = seq.charAt(i);
+  for (let i = 0 ; i < seq.length ; i++) {
+    let letter = seq.charAt(i);
     if (isSeqBase(letter)) {
       seqPos++;
       exc_sec++;
@@ -3148,7 +3146,7 @@ function setSelectionRegion(tag) {
   var pos = "" + (start.length + firstBase) + "," + center.length;
   var addField = document.getElementById(tag);
   if (addField !== null) {
-    var con = addField.value;
+    let con = addField.value;
     if (con == "") {
       addField.value = pos;
     } else {
@@ -3212,8 +3210,8 @@ function createSeqWithDeco(pointer) {
   collectSelDeco(marks, "SEQUENCE_INCLUDED_REGION", "{", "}");
   collectOverlapDeco(marks);
   var ret = "";
-  for (var i = 0; i <= seq.length; i++) {
-    var key = String(i + firstBase);
+  for (let i = 0; i <= seq.length; i++) {
+    let key = String(i + firstBase);
     if (marks.hasOwnProperty(key)) {
       ret += marks[key];
       // Only once: with a huge first base index several bases get the same key
@@ -3227,9 +3225,9 @@ function createSeqWithDeco(pointer) {
 function collectSelDeco(marks, tag, start, end) {
   var addField = document.getElementById(tag);
   if ((addField !== null) && (addField.value.trim().length > 0)) {
-    var posList = addField.value.trim().split(/\s+/);
-    for (var i = 0 ; i < posList.length ; i++) {
-      var lin = posList[i].split(",");
+    let posList = addField.value.trim().split(/\s+/);
+    for (let i = 0 ; i < posList.length ; i++) {
+      let lin = posList[i].split(",");
       addMark(marks, parseInt(lin[0]), start);
       addMark(marks, parseInt(lin[0]) + parseInt(lin[1]), end);
     }
@@ -3239,8 +3237,8 @@ function collectSelDeco(marks, tag, start, end) {
 function collectOverlapDeco(marks) {
   var addField = document.getElementById("SEQUENCE_OVERLAP_JUNCTION_LIST");
   if ((addField !== null) && (addField.value.trim().length > 0)) {
-    var posList = addField.value.trim().split(/\s+/);
-    for (var i = 0 ; i < posList.length ; i++) {
+    let posList = addField.value.trim().split(/\s+/);
+    for (let i = 0 ; i < posList.length ; i++) {
       // The junction lies right of the given base, before the next one
       addMark(marks, parseInt(posList[i]) + 1, "-");
     }
@@ -3280,7 +3278,7 @@ function initLoadSeqFile() {
 function runLoadSeqFile(f) {
   var file = f.target.files[0];
   if (file) { // && file.type.match("text/*")) {
-    var reader = new FileReader();
+    let reader = new FileReader();
     reader.onload = function(event) {
       var txt = event.target.result;
       loadSeqFile(txt);
@@ -3303,8 +3301,8 @@ function loadSeqFile(txt) {
   if (txt.match(/^>/) != null) {
     // Read Fasta
     id = fileLines[0].replace(/^>/, "");
-    var add = true;
-    for (var i = 1; i < fileLines.length; i++) {
+    let add = true;
+    for (let i = 1; i < fileLines.length; i++) {
       if ((fileLines[i].match(/^>/) == null) && (add == true)){
         seq += fileLines[i];
       } else {
@@ -3318,8 +3316,8 @@ function loadSeqFile(txt) {
     message += "SeqEdit file!";
   } else if ((txt.match(/ORIGIN/) != null) && (txt.match(/LOCUS/) != null)) {
     // Read GenBank
-    var add = false;
-    for (var i = 0; i < fileLines.length; i++) {
+    let add = false;
+    for (let i = 0; i < fileLines.length; i++) {
       if (fileLines[i].match(/^DEFINITION/) != null) {
         id = fileLines[i].replace(/^DEFINITION/, "");
       } else if (fileLines[i].match(/^ORIGIN/) != null) {
@@ -3333,8 +3331,8 @@ function loadSeqFile(txt) {
     message += "GenBank file!";
   } else if ((txt.match(/Sequence/) != null) && (txt.match(/SQ/) != null)) {
     // Read EMBL
-    var add = false;
-    for (var i = 0; i < fileLines.length; i++) {
+    let add = false;
+    for (let i = 0; i < fileLines.length; i++) {
       if (fileLines[i].match(/^DE/) != null) {
         id = fileLines[i].replace(/^DE/, "");
       } else if (fileLines[i].match(/^SQ/) != null) {
@@ -3377,7 +3375,7 @@ function initLoadSetFile() {
 function runLoadSetFile(f) {
   var file = f.target.files[0];
   if (file) { // && file.type.match("text/*")) {
-    var reader = new FileReader();
+    let reader = new FileReader();
     reader.onload = function(event) {
       var txt = event.target.result;
       loadP3File("set", txt);
@@ -3398,7 +3396,7 @@ function initLoadAllFile() {
 function runLoadAllFile(f) {
   var file = f.target.files[0];
   if (file) { // && file.type.match("text/*")) {
-    var reader = new FileReader();
+    let reader = new FileReader();
     reader.onload = function(event) {
       var txt = event.target.result;
       loadP3File("file", txt);
@@ -3477,13 +3475,14 @@ function loadP3File(limit,txt) {
     // A complete Primer3Plus file restores the state it was saved in:
     // start from the defaults, so that nothing of the current state stays
     setHTMLParameters(defSet);
+    resetAmpliconFields();
     currSet = {};
   } else if ((sel == "seq") || (sel == "res") || ((sel == "all") && (limit == "file"))) {
-    var template = txt.match(/^SEQUENCE_TEMPLATE=(.*)$/m);
+    let template = txt.match(/^SEQUENCE_TEMPLATE=(.*)$/m);
     if (template != null) {
       // Another sequence replaces the one from the genome browser. Results of
       // a run in the session hold its sequence: the session goes on.
-      var sameSession = (sel == "res") && hasGenomeBrowserSession() &&
+      let sameSession = (sel == "res") && hasGenomeBrowserSession() &&
                         isGenomeBrowserSequence(template[1]);
       if (!sameSession) {
         endGenomeBrowserSession();
@@ -3500,9 +3499,9 @@ function loadP3File(limit,txt) {
   }
   var fileId = "";
 
-  for (var i = 0; i < fileLines.length; i++) {
+  for (let i = 0; i < fileLines.length; i++) {
     if ((fileLines[i].match(/=/) != null) && (fileLines[i] != "") && (fileLines[i] != "=")) {
-      var pair = splitBoulderLine(fileLines[i]);
+      let pair = splitBoulderLine(fileLines[i]);
       if ((sel != "res") && (pair.length > 1) && (defSet.hasOwnProperty(pair[0]))){
         currSet[pair[0]] = pair[1];
         if (pair[0].startsWith('P3_FILE_ID')) {
@@ -3609,7 +3608,7 @@ function initLoadCompareFunct() {
 function runLoadCompFile1(f) {
   var file = f.target.files[0];
   if (file) { // && file.type.match("text/*")) {
-    var reader = new FileReader();
+    let reader = new FileReader();
     reader.onload = function(event) {
       var txt = event.target.result;
       loadCompareFile(1, txt);
@@ -3622,7 +3621,7 @@ function runLoadCompFile1(f) {
 function runLoadCompFile2(f) {
   var file = f.target.files[0];
   if (file) { // && file.type.match("text/*")) {
-    var reader = new FileReader();
+    let reader = new FileReader();
     reader.onload = function(event) {
       var txt = event.target.result;
       loadCompareFile(2, txt);
@@ -3657,13 +3656,13 @@ function loadCompareFile(target,txt) {
     compFile2 = {};
     ret = compFile2;
   }
-  for (var i = 0; i < fileLines.length; i++) {
+  for (let i = 0; i < fileLines.length; i++) {
     if (fileLines[i] == "") {
       continue;
     } else if (fileLines[i] == "=") {
       ret["="] = "Single equal to run Primer3 present"
     } else if (fileLines[i].match(/=/) != null) {
-      var pair = splitBoulderLine(fileLines[i]);
+      let pair = splitBoulderLine(fileLines[i]);
       ret[pair[0]] = pair[1];
     }
   }
@@ -3678,7 +3677,7 @@ function runCompFiles() {
   if (Object.keys(compFile1).length != 0) {
     data[data.length] = compFile1;
     dataName[dataName.length] = "File 1 upload";
-    for (var tag in compFile1) {
+    for (let tag in compFile1) {
       if (compFile1.hasOwnProperty(tag)) {
         allTags[tag] = 1;
       } 
@@ -3687,7 +3686,7 @@ function runCompFiles() {
   if (Object.keys(compFile2).length != 0) {
     data[data.length] = compFile2;
     dataName[dataName.length] = "File 2 upload";
-    for (var tag in compFile2) {
+    for (let tag in compFile2) {
       if (compFile2.hasOwnProperty(tag)) {
         allTags[tag] = 1;
       }
@@ -3701,14 +3700,14 @@ function runCompFiles() {
     }
     data[data.length] = currSet;
     dataName[dataName.length] = fileName;
-    for (var tag in currSet) {
+    for (let tag in currSet) {
       if (currSet.hasOwnProperty(tag)) {
         allTags[tag] = 1;
       } 
     }
   }
   // Find the differences
-  for (var tag in allTags) {
+  for (let tag in allTags) {
     if (allTags.hasOwnProperty(tag)) {
       usedTags.push(tag);
     }
@@ -3728,7 +3727,7 @@ function runCompFiles() {
     ret += '    <td class="p3p_comp_file_l"><strong>Tag</strong></td>\n';
     ret += '    <td class="p3p_comp_file_r"><strong>' + escapeHtml(dataName[0]) + '</strong></td>\n';
     ret += '  </tr>\n';
-    for (var i = 0; i < usedTags.length; i++) {
+    for (let i = 0; i < usedTags.length; i++) {
       ret += '  <tr>\n';
       ret += '    <td class="p3p_comp_file_l">' + escapeHtml(usedTags[i]) + '</td>\n';
       ret += '    <td class="p3p_comp_file_r">' + escapeHtml(data[0][usedTags[i]]) + '</td>\n';
@@ -3736,9 +3735,9 @@ function runCompFiles() {
     }
     ret += '</table>\n';
   } else {
-    var different = '<h3 class="p3p_fit_to_table">Differences between both:</h3>';
-    var samesame = '<h3 class="p3p_fit_to_table">Identical values in both:</h3>';
-    var header = '<table class="p3p_table_with_border">\n';
+    let different = '<h3 class="p3p_fit_to_table">Differences between both:</h3>';
+    let samesame = '<h3 class="p3p_fit_to_table">Identical values in both:</h3>';
+    let header = '<table class="p3p_table_with_border">\n';
     header += '  <colgroup>\n';
     header += '    <col style="width: 40%">\n';
     header += '    <col style="width: 30%">\n';
@@ -3751,11 +3750,11 @@ function runCompFiles() {
     header += '  </tr>\n';
     different += header;
     samesame += header;
-    var tagHtml = ["", "", ""];
-    for (var i = 0; i < usedTags.length; i++) {
-      var k = 0;
-      var tagVal1 = '<a style="color: red">Tag absent in file</a>';
-      var tagVal2 = '<a style="color: red">Tag absent in file</a>';
+    let tagHtml = ["", "", ""];
+    for (let i = 0; i < usedTags.length; i++) {
+      let k = 0;
+      let tagVal1 = '<a style="color: red">Tag absent in file</a>';
+      let tagVal2 = '<a style="color: red">Tag absent in file</a>';
       if (data[0].hasOwnProperty(usedTags[i]) && data[1].hasOwnProperty(usedTags[i])){
         tagVal1 = escapeHtml(data[0][usedTags[i]]);
         tagVal2 = escapeHtml(data[1][usedTags[i]]);
@@ -3767,7 +3766,7 @@ function runCompFiles() {
         tagVal2 = escapeHtml(data[1][usedTags[i]]);
         k = 2;
       }
-      var oneTag = '  <tr>\n';
+      let oneTag = '  <tr>\n';
       oneTag += '    <td class="p3p_comp_file_l">' + escapeHtml(usedTags[i]) + '</td>\n';
       oneTag += '    <td class="p3p_comp_file_r">' + tagVal1 + '</td>\n';
       oneTag += '    <td class="p3p_comp_file_r">' + tagVal2 + '</td>\n';
@@ -3794,12 +3793,12 @@ function runConvertFile() {
                  "SCRIPT_DETECTION_PRODUCT_OPT_SIZE", "SCRIPT_DETECTION_PRODUCT_MAX_SIZE", "SERVER_PARAMETER_FILE"]
   var ret = ""
   if (Object.keys(compFile1).length != 0) {
-    for (var tag in compFile1) {
+    for (let tag in compFile1) {
       if (remTags.includes(tag)) {
         continue;
       }
       if (tag == "SCRIPT_TASK") {
-        var task = "generic"
+        let task = "generic"
         if (compFile1[tag] == "Cloning") {
           task = "pick_cloning_primers"
         }
@@ -3885,7 +3884,7 @@ function createSaveFileString(sel) {
   var ret = "";
   // Extract the used tags with values
   if (sel != "results") {
-    for (var tag in defSet) {
+    for (let tag in defSet) {
       if (defSet.hasOwnProperty(tag)) {
         if (ignore_tags.includes(tag)) {
           continue;
@@ -3895,7 +3894,7 @@ function createSaveFileString(sel) {
         if (tag.startsWith("P3P_TMP_")) {
           continue;
         }
-        var val = getHtmlTagValue(tag);
+        let val = getHtmlTagValue(tag);
         if (val !== null) {
           // The genome browser state (P3P_GB_*) belongs to the sequence
           // from the genome browser: only "all" files keep it
@@ -3918,7 +3917,7 @@ function createSaveFileString(sel) {
   // gets it, the form stays as it is.
   if ((sel == "seq") && data.hasOwnProperty("SEQUENCE_FIRST_BASE_INDEX") &&
       (data["SEQUENCE_FIRST_BASE_INDEX"].trim() == "")) {
-    var primerIndex = getHtmlTagValue("PRIMER_FIRST_BASE_INDEX");
+    let primerIndex = getHtmlTagValue("PRIMER_FIRST_BASE_INDEX");
     // A value that is no whole number Primer3 reports itself
     if ((primerIndex !== null) && (/^\s*-?\d+\s*$/.test(primerIndex))) {
       data["SEQUENCE_FIRST_BASE_INDEX"] = "" + parseInt(primerIndex);
@@ -3926,7 +3925,7 @@ function createSaveFileString(sel) {
   }
   // Product Size Min/Max go to Primer3 and into the files as size range
   if ((sel == "primer3") || (sel == "set") || (sel == "all")) {
-    var minMaxRange = productSizeMinMaxRange();
+    let minMaxRange = productSizeMinMaxRange();
     if (minMaxRange != "") {
       data["PRIMER_PRODUCT_SIZE_RANGE"] = minMaxRange;
     }
@@ -3945,7 +3944,7 @@ function createSaveFileString(sel) {
          (data["PRIMER_MISPRIMING_LIBRARY"] == ""))) {
       delete data["PRIMER_MISPRIMING_LIBRARY"]; 
     }
-    for (var tag in data) {
+    for (let tag in data) {
       if (data.hasOwnProperty(tag)) {
         if (tag.startsWith("SEQUENCE_") && (data[tag] == "")) {
           delete data[tag];
@@ -4096,13 +4095,13 @@ function createSaveFileString(sel) {
   } 
 
   //Print the array data
-  for (var tag in data) {
+  for (let tag in data) {
     usedTags.push(tag);
   }
   usedTags.sort();
-  for (var i = 0; i < usedTags.length; i++) {
+  for (let i = 0; i < usedTags.length; i++) {
     // One "=" per line: an "=" in the value becomes "_" (see splitBoulderLine())
-    var value = "" + data[usedTags[i]];
+    let value = "" + data[usedTags[i]];
     value = value.replace(/=/g, "_");
     ret += usedTags[i] + "=" + value + "\n"; 
   }
@@ -4232,56 +4231,56 @@ function hideExplainSeqRegions() {
 function initTabFunctionality() {
   var btMain = document.getElementById('P3P_SEL_TAB_MAIN');
   if (!(btMain === null)) {
-    var tabMain = document.getElementById('P3P_TAB_MAIN');
+    let tabMain = document.getElementById('P3P_TAB_MAIN');
     if (!(tabMain === null)) {
       btMain.addEventListener('click', function(){browseTabFunctionality('P3P_TAB_MAIN');});
     }
   }
   var btGeneralSet = document.getElementById('P3P_SEL_TAB_GENERAL_SETTINGS');
   if (!(btGeneralSet === null)) {
-    var tabGeneralSet = document.getElementById('P3P_TAB_GENERAL_SETTINGS');
+    let tabGeneralSet = document.getElementById('P3P_TAB_GENERAL_SETTINGS');
     if (!(tabGeneralSet === null)) {
       btGeneralSet.addEventListener('click', function(){browseTabFunctionality('P3P_TAB_GENERAL_SETTINGS');});
     }
   }
   var btAdvanced = document.getElementById('P3P_SEL_TAB_ADVANCED_PRI');
   if (!(btAdvanced === null)) {
-    var tabAdvanced = document.getElementById('P3P_TAB_ADVANCED_PRI');
+    let tabAdvanced = document.getElementById('P3P_TAB_ADVANCED_PRI');
     if (!(tabAdvanced === null)) {
       btAdvanced.addEventListener('click', function(){browseTabFunctionality('P3P_TAB_ADVANCED_PRI');});
     }
   }
   var btInternal = document.getElementById('P3P_SEL_TAB_INTERNAL');
   if (!(btInternal === null)){
-    var tabInternal = document.getElementById('P3P_TAB_INTERNAL_OLIGO');
+    let tabInternal = document.getElementById('P3P_TAB_INTERNAL_OLIGO');
     if (!(tabInternal === null)) {
       btInternal.addEventListener('click', function(){browseTabFunctionality('P3P_TAB_INTERNAL_OLIGO');});
     }
   }
   var btPenalties = document.getElementById('P3P_SEL_TAB_PENALTIES');
   if (!(btPenalties === null)) {
-    var tabPenalties = document.getElementById('P3P_TAB_PENALTIES');
+    let tabPenalties = document.getElementById('P3P_TAB_PENALTIES');
     if (!(tabPenalties === null)) {
       btPenalties.addEventListener('click', function(){browseTabFunctionality('P3P_TAB_PENALTIES');});
     }
   }
   var btAdvancedSeq = document.getElementById('P3P_SEL_TAB_ADVANCED_SEQ');
   if (!(btAdvancedSeq === null)) {
-    var tabAdvancedSeq = document.getElementById('P3P_TAB_ADVANCED_SEQUENCE');
+    let tabAdvancedSeq = document.getElementById('P3P_TAB_ADVANCED_SEQUENCE');
     if (!(tabAdvancedSeq === null)) {
       btAdvancedSeq.addEventListener('click', function(){browseTabFunctionality('P3P_TAB_ADVANCED_SEQUENCE');});
     }
   }
   var btDebug = document.getElementById('P3P_SEL_TAB_DEBUG');
   if (!(btDebug === null)) {
-    var tabDebug = document.getElementById('P3P_TAB_DEBUG');
+    let tabDebug = document.getElementById('P3P_TAB_DEBUG');
     if (!(tabDebug === null)) {
       btDebug.addEventListener('click', function(){browseTabFunctionality('P3P_TAB_DEBUG');});
     }
   }
   var btResults = document.getElementById('P3P_SEL_TAB_RESULTS');
   if (!(btResults === null)) {
-    var tabResults = document.getElementById('P3P_TAB_RESULTS');
+    let tabResults = document.getElementById('P3P_TAB_RESULTS');
     if (!(tabResults === null)) {
       btResults.addEventListener('click', function(){browseTabFunctionality('P3P_TAB_RESULTS');});
     }
@@ -4445,6 +4444,7 @@ function initResetDefautl() {
 function buttonResetDefault() {
   del_all_messages();	
   setHTMLParameters(defSet);
+  resetAmpliconFields();
   showGenomeBrowserState();
   showDebugState();
   // Not every page has the debug fields (primer3compareFiles.html has none)
@@ -4464,6 +4464,19 @@ function buttonResetDefault() {
   updateInterface();
 }
 
+// The fields only Amplicon3Plus has: setHTMLParameters(defSet) does not
+// reset them, their tags are not in def
+function resetAmpliconFields() {
+  var ampFormula = document.getElementById('PRIMER_AMPLICON_FORMULA');
+  if (ampFormula !== null) {
+    ampFormula.value = "1";
+  }
+  var ampMeltTemp = document.getElementById('SEQUENCE_MELTINGTEMP');
+  if (ampMeltTemp !== null) {
+    ampMeltTemp.value = "";
+  }
+}
+
 // Complementary bases, including the ambiguity codes (IUPAC)
 const COMPLEMENT_BASES = {
   "A": "T", "C": "G", "G": "C", "T": "A", "U": "A",
@@ -4476,8 +4489,8 @@ const COMPLEMENT_BASES = {
 // become N. Whitespace is no base and is left out. Lower case stays lower case.
 function reverseComplement(seq) {
   var revComp = "";
-  for (var i = seq.length - 1; i >= 0; i--) {
-    var base = seq.charAt(i);
+  for (let i = seq.length - 1; i >= 0; i--) {
+    let base = seq.charAt(i);
     if (/\s/.test(base)) {
       continue;
     }
@@ -4513,6 +4526,7 @@ function runLoadAmplicon() {
   'GGAAAAGGAGAAAAGCGAGCTGAAAATGGAAGTGGATGATCTGACATCCAACATGGAGCAAACGGTTAAGGGAAAAGCAAA' +
   'TGCAGAAAAACTTTGTCGCACTTATGAAGATCATCTTAATGAGACAAAAACTAAACTGGATGAAATGA';
   setHTMLParameters(defSet);
+  resetAmpliconFields();
   setHtmlTagValue("SEQUENCE_TEMPLATE", seq);
   // The defaults changed the task and ended a genome browser session
   showTaskSelection();

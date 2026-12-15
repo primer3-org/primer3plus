@@ -106,7 +106,7 @@ PREFOLD_REGION_ERROR = ("SEQUENCE_INCLUDED_REGION must have the form start,lengt
 def loadAllowedLibraries():
     """Return the set of library file names listed in default_settings.json"""
     settingsPath = os.path.join(P3PWS, "settings_files", "default_settings.json")
-    with open(settingsPath, "r") as settingsFile:
+    with open(settingsPath, "r", encoding="utf-8") as settingsFile:
         settings = json.load(settingsFile)
     allowed = set()
     for libEntry in settings["misspriming_lib_files"]:
@@ -149,7 +149,7 @@ def writeLogLine(pProg, pKey, pValue, uuid):
     addLine += "\n"
     os.makedirs(app.config['LOG_FOLDER'], exist_ok=True)
     statFile = os.path.join(app.config['LOG_FOLDER'], "p3_runs_" + runTime.strftime("%Y_%m") + ".log")
-    with open(statFile, "a") as stat:
+    with open(statFile, "a", encoding="utf-8") as stat:
         stat.write(addLine)
 
 
@@ -276,7 +276,7 @@ def outputHasPrimerError(outFile):
     """True if the Primer3 output contains a PRIMER_ERROR line"""
     if not os.path.exists(outFile):
         return False
-    with open(outFile, "r") as outHandle:
+    with open(outFile, "r", encoding="utf-8", errors="replace") as outHandle:
         for line in outHandle:
             if line.startswith("PRIMER_ERROR="):
                 return True
@@ -288,7 +288,7 @@ def readP3ErrorFile(errorFile):
        in front of each line, lines joined with "; " """
     lines = []
     if os.path.exists(errorFile):
-        with open(errorFile, "r") as errHandle:
+        with open(errorFile, "r", encoding="utf-8", errors="replace") as errHandle:
             for line in errHandle:
                 line = line.strip()
                 if line.startswith("primer3_core: "):
@@ -333,7 +333,7 @@ def saveRunError(outFile, message):
     """Adds the message to the saved output, where the link to the results
        reads it. A failure must not end the request."""
     try:
-        with open(outFile, "a") as out:
+        with open(outFile, "a", encoding="utf-8") as out:
             out.write("\nP3P_ERROR=" + message + "\n")
     except OSError:
         app.logger.exception("Could not save the error message")
@@ -348,7 +348,7 @@ def a3ExitMessage(returncode, errorFile):
     # amplicon3_core writes its problem as a line "amplicon3_core ERROR: ..."
     details = ""
     if os.path.exists(errorFile):
-        with open(errorFile, "r") as errHandle:
+        with open(errorFile, "r", encoding="utf-8", errors="replace") as errHandle:
             for line in errHandle:
                 pos = line.find(" ERROR: ")
                 if pos >= 0:
@@ -637,7 +637,7 @@ def runstatistics():
             if not fil.endswith(".sum"):
                 continue
             try:
-                with open(os.path.join(app.config['LOG_FOLDER'], fil), "r") as res:
+                with open(os.path.join(app.config['LOG_FOLDER'], fil), "r", encoding="utf-8") as res:
                     rawData += res.read()
                 rawData += "\n"
             except OSError as e:
@@ -715,7 +715,11 @@ def runp3():
             inputerr = checkP3Input(modin)
             if inputerr:
                 return inputError(inputerr)
-            with open(infile, "w") as infileHandle:
+            # Primer3 reads blank lines after the last "=" as another record
+            modin = modin.rstrip()
+            if modin != "":
+                modin += "\n"
+            with open(infile, "w", encoding="utf-8") as infileHandle:
                 infileHandle.write(modin)
 
             # Run Primer3 
@@ -724,8 +728,8 @@ def runp3():
             logfile = os.path.join(sf, "p3p_" + uuidstr + ".log")
             errfile = os.path.join(sf, "p3p_" + uuidstr + ".err")
             p3p_err_str = ""
-            with open(logfile, "w") as log:
-                with open(errfile, "w") as err:
+            with open(logfile, "w", encoding="utf-8") as log:
+                with open(errfile, "w", encoding="utf-8") as err:
                     try:
                         p3_args = ['primer3_core', '--strict_tags', '--output=' + outfile, '--error=' + p3efile, infile]
                       #  print('\nCall: ' + " ".join(p3_args) + "\n")
@@ -751,7 +755,7 @@ def runp3():
                         app.logger.exception("Could not start primer3_core")
                         return jsonify(errors = [{"title": "primer3_core could not be started!"}]), 400
             if os.path.exists(errfile):
-                with open(errfile, "r") as err:
+                with open(errfile, "r", encoding="utf-8", errors="replace") as err:
                     errInfo = " ".join(err.read().split())  # one line for P3P_ERROR
                     if (errInfo != ""):
                         if (p3p_err_str != ""):
@@ -760,7 +764,8 @@ def runp3():
             # Users see only file names, not the folder on the server
             p3p_err_str = p3p_err_str.replace(sf + os.sep, "")
             if os.path.exists(outfile):
-                with open(outfile, "r") as out:
+                # errors: Primer3 counts bytes and can cut a character in two
+                with open(outfile, "r", encoding="utf-8", errors="replace") as out:
                     data = hideLibraryPaths(out.read())
                     data += "\n" + "P3P_UUID=" + uuidstr + "\n"
                     if not p3p_err_str == "":
@@ -771,7 +776,7 @@ def runp3():
                     bedtxt = createBedText(request.form, readBoulderIO(data))
                     if bedtxt != "":
                         bedfile = os.path.join(sf, "p3p_" + uuidstr + ".bed")
-                        with open(bedfile, "w") as bed:
+                        with open(bedfile, "w", encoding="utf-8") as bed:
                             bed.write(bedtxt)
                         data += "P3P_GB_FILE=" + uuidstr + "\n"
                         logData("GenomeBrowser", "WriteBED", "1", "---")
@@ -785,6 +790,11 @@ def runp3():
                             state = "Primer3_Pick_Success"
                         logData("Primer3Plus", state, str(prCount), uuidstr)
                     return jsonify({"outfile": data}), 200
+            # No output file: Primer3 ended before it could create one
+            logData("Primer3Plus", "Primer3_Pick_Fail", '0', uuidstr)
+            # The page splits only P3P_ERROR at ";", not the title of an error
+            p3p_err_str = p3p_err_str.replace(";Runerror: ", " Runerror: ")
+            return jsonify(errors=[{"title": "Primer3 could not process the request. " + p3p_err_str}]), 400
         logData("Primer3Plus", "Primer3_Pick_Error", '0', uuidstr)
         return jsonify(errors=[{"title": "Error in handling POST request!"}]), 400
     return jsonify(errors=[{"title": "Error: No POST request!"}]), 400
@@ -808,7 +818,7 @@ def runprefold():
             indata = indata.replace('\r\n', '\n')
             indata = indata.replace('\r', '\n')
             infile = os.path.join(sf, "prf_" + uuidstr + "_input.txt")
-            with open(infile, "w") as infileHandle:
+            with open(infile, "w", encoding="utf-8") as infileHandle:
                 infileHandle.write(indata)
 
             # Run UNAFold
@@ -822,15 +832,14 @@ def runprefold():
             dat_dv = 0.0
             dat_start = 0
             dat_seq_start = None  # SEQUENCE_FIRST_BASE_INDEX, None if not set
-            dat_id = ""
             dat_seq = ""
             dat_use_seq = ""
             dat_incl_start = 0
             dat_incl_len = 0
             dat_incl_found = False
-            with open(logfile, "w") as log:
-                with open(errfile, "w") as err:
-                    with open(outfile, "w") as out:
+            with open(logfile, "w", encoding="utf-8") as log:
+                with open(errfile, "w", encoding="utf-8") as err:
+                    with open(outfile, "w", encoding="utf-8") as out:
                         line_data = indata.split("\n")
                         for line in line_data:
                             curr = line.split("=")
@@ -858,8 +867,7 @@ def runprefold():
                                     return inputError("Sequence First Base Index must be a whole number.")
                                 data += "SEQUENCE_FIRST_BASE_INDEX=" + str(dat_seq_start) + "\n"
                             if curr[0] == "SEQUENCE_ID":
-                                dat_id = re.sub(r"[^0-9A-Za-z _,\.]", "", curr[1])
-                                data += "SEQUENCE_ID=" + dat_id + "\n"
+                                data += "SEQUENCE_ID=" + curr[1] + "\n"
                             if curr[0] == "SEQUENCE_INCLUDED_REGION" and curr[1].strip() != "":
                                 incl_spl = curr[1].split(",")
                                 if len(incl_spl) != 2:
@@ -908,7 +916,7 @@ def runprefold():
                         if dat_temp is None or not (1.0 <= dat_temp <= 99.0):
                             return inputError("Annealing Temp. must be 1.0 - 99.0.")
 
-                        with open(seqfile, "w") as seqout:
+                        with open(seqfile, "w", encoding="utf-8") as seqout:
                             seqout.write(dat_use_seq)
 
                         # Only checked numbers go to the command line
@@ -935,7 +943,7 @@ def runprefold():
                             else:
                                 return jsonify(errors = [{"title": "OSError " + str(e.errno)  + " running hybrid-ss-min!"}]), 400
             if os.path.exists(errfile):
-                with open(errfile, "r") as err:
+                with open(errfile, "r", encoding="utf-8", errors="replace") as err:
                     errInfo = " ".join(err.read().split())  # one line for P3P_ERROR
                     if (errInfo != ""):
                         if (p3p_err_str != ""):
@@ -944,15 +952,19 @@ def runprefold():
             # Users see only file names, not the folder on the server
             p3p_err_str = p3p_err_str.replace(sf + os.sep, "")
             if os.path.exists(outfile):
-                with open(outfile, "a") as out:
+                with open(outfile, "a", encoding="utf-8") as out:
                     outdata = ""
                     excl_reg = ""
                     in_reg = False
                     try:
-                        with open(seqfile + ".ct", "r") as res:
+                        with open(seqfile + ".ct", "r", encoding="utf-8", errors="replace") as res:
                             outdata = res.read()
                     except OSError as e:
-                        return jsonify(errors = [{"title": "UNAFold could not process the request."}]), 400
+                        title = "UNAFold could not process the request."
+                        if p3p_err_str != "":
+                            title += " " + p3p_err_str.replace(";Runerror: ", " Runerror: ")
+                        logData("Primer3Prefold", "UNAFold_run", "error", uuidstr)
+                        return jsonify(errors = [{"title": title}]), 400
 
                     state = "no_sec_struct"
                     line_data = outdata.split("\n")
@@ -1022,7 +1034,7 @@ def runa3():
             indata = indata.replace('\r\n', '\n')
             indata = indata.replace('\r', '\n')
             infile = os.path.join(sf, "a3p_" + uuidstr + "_input.txt")
-            with open(infile, "w") as infileHandle:
+            with open(infile, "w", encoding="utf-8") as infileHandle:
                 infileHandle.write(indata)
 
             # Run Amplicon3
@@ -1040,8 +1052,8 @@ def runa3():
             dat_sal = 1
             dat_mf = 1
             dat_temp = None  # SEQUENCE_MELTINGTEMP, None if not set
-            with open(logfile, "w") as log:
-                with open(errfile, "w") as err:
+            with open(logfile, "w", encoding="utf-8") as log:
+                with open(errfile, "w", encoding="utf-8") as err:
                     line_data = indata.split("\n")
                     for line in line_data:
                         curr = line.split("=")
@@ -1169,7 +1181,7 @@ def runa3():
                         proc.wait()
                         timer.cancel()
                         if stat['timeout'] and not proc.returncode == 100:
-                            state = "Timeout"
+                            state = "Error"
                             p3p_err_str += "Error: Amplicon3 was terminated due to long runtime of more than " + str(KILLTIME)  + " seconds!"
                     except OSError as e:
                         if e.errno == errno.ENOENT:
@@ -1182,7 +1194,7 @@ def runa3():
                     p3p_err_str += a3err
                     state = "Error"
             if os.path.exists(logfile):
-                with open(logfile, "r") as out:
+                with open(logfile, "r", encoding="utf-8", errors="replace") as out:
                     data = out.read()
                     data += "\n" + "P3P_UUID=" + uuidstr + "\n"
                     if not p3p_err_str == "":
@@ -1209,7 +1221,7 @@ def uploadData():
             received = request.form
         else:
             received = request.args
-        with open(upfile, "w") as dat:
+        with open(upfile, "w", encoding="utf-8") as dat:
             for key in received.keys():
                 val = received.get(key)
                 # Keep only names that can be tags: the page reports any line
@@ -1242,15 +1254,15 @@ def loadServerData():
                     return jsonify(errors=[{"title": "No data found for this UUID (links are valid for 3 days)."}]), 400
                 upData = "";
                 if os.path.isfile(upfile):          
-                    with open(upfile, "r") as upfh:
+                    with open(upfile, "r", encoding="utf-8") as upfh:
                         upData = upfh.read()
                 inData = "";
                 if os.path.isfile(infile):
-                    with open(infile, "r") as infh:
+                    with open(infile, "r", encoding="utf-8") as infh:
                         inData = hideLibraryPaths(infh.read())
                 outData = "";
                 if os.path.isfile(outfile):          
-                    with open(outfile, "r") as outfh:
+                    with open(outfile, "r", encoding="utf-8", errors="replace") as outfh:
                         outData = hideLibraryPaths(outfh.read())
                         outData += "\n" + "P3P_UUID=" + uuid + "\n"
                 logData("Primer3Plus", "Load_Server_Data", "p3p_" + uuid + "_input.txt", uuid)

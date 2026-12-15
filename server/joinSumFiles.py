@@ -34,7 +34,7 @@ if __name__ == '__main__':
             continue
         if not fil.endswith(".sum"):
             continue
-        with open(os.path.join(P3LOG, fil), "r") as res:
+        with open(os.path.join(P3LOG, fil), "r", encoding="utf-8") as res:
             rawData += res.read()
         rawData += "\n"
 
@@ -53,7 +53,7 @@ if __name__ == '__main__':
             finalData[cells[0]][cells[1]][cells[2]] += int(cells[3])
 
     sumFile = os.path.join(P3LOG, "joinSum.out")
-    with open(sumFile, "w") as sum:
+    with open(sumFile, "w", encoding="utf-8") as sum:
         for primKey in sorted(finalData.keys()):
             for secKey in sorted(finalData[primKey].keys()):
                 for tertKey in sorted(finalData[primKey][secKey].keys()):

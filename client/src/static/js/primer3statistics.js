@@ -35,6 +35,10 @@ document.addEventListener("DOMContentLoaded", function() {
       }
     })
     .catch(function (error) {
+      var running = document.getElementById('P3P_P3_RUNNING');
+      if (running !== null) {
+        running.style.display = "none";
+      }
       if (error.response) {
         // The request was made and the server responded with a status code
         // that falls out of the range of 2xx
@@ -56,8 +60,8 @@ document.addEventListener("DOMContentLoaded", function() {
 function serverErrorText(response) {
   var data = response.data;
   if (data && Array.isArray(data.errors)) {
-    var titles = [];
-    for (var i = 0; i < data.errors.length; i++) {
+    let titles = [];
+    for (let i = 0; i < data.errors.length; i++) {
       titles.push(data.errors[i].title);
     }
     return titles.join('; ');
@@ -109,8 +113,8 @@ function refresh_message(level) {
     box.innerHTML = "\n";
     el.style.display="none";
   } else {
-    var txt = "";
-    for (var i = 0; i < arr.length; i++) {
+    let txt = "";
+    for (let i = 0; i < arr.length; i++) {
       txt += escapeHtml(arr[i]) + "<br />";
     }
     box.innerHTML = txt;
@@ -120,13 +124,13 @@ function refresh_message(level) {
 
 function formatTable() {
   if (rawResults != "") {
-    var lineSplit = rawResults.split('\n');
-    var res = '<div class="p3p_section">\n<table>\n'
-    for (var i = 0; i < lineSplit.length; i++) {
-      var colSplit = lineSplit[i].split('\t');
+    let lineSplit = rawResults.split('\n');
+    let res = '<div class="p3p_section">\n<table>\n'
+    for (let i = 0; i < lineSplit.length; i++) {
+      let colSplit = lineSplit[i].split('\t');
       res += "<tr>\n";
-      for (var k = 0; k < colSplit.length; k++) {
-        var alig = ""
+      for (let k = 0; k < colSplit.length; k++) {
+        let alig = ""
         if (k != 0) {
           alig = ' style="text-align: right"'
         }

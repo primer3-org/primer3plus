@@ -49,7 +49,7 @@ def sumLogs(direct, fileKey, monthShift, writeFile):
     logFile = os.path.join(direct, fileKey + timeStamp + ".log")
     rawdata = ""
     try: 
-        with open(logFile, "r") as res:
+        with open(logFile, "r", encoding="utf-8") as res:
             rawdata = res.read()
     except OSError as e:
         return
@@ -74,7 +74,7 @@ def sumLogs(direct, fileKey, monthShift, writeFile):
     # same time sees the old or the new one, never half a file
     sumFile = os.path.join(direct, fileKey + timeStamp + ".sum")
     tmpHandle, tmpFile = tempfile.mkstemp(dir=direct, prefix=".sum_")
-    with os.fdopen(tmpHandle, "w") as sum:
+    with os.fdopen(tmpHandle, "w", encoding="utf-8") as sum:
         for curKey in finalData.keys():
             sum.write(saveStamp + "\t" + firstKey[curKey] + "\t" + secondKey[curKey] + "\t" + str(finalData[curKey]) + "\n")
     os.chmod(tmpFile, 0o644)

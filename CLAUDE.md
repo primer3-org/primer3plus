@@ -139,4 +139,5 @@ UCSC sends a region to `/upload`: the genomic `SEQUENCE_TEMPLATE`, `P3P_GB_POSIT
 
 - The version shown to users is `primer3plus_version` in `primer3plus.js`, not the one in `package.json`.
 - `.prettierrc` asks for no semicolons and single quotes, but the code uses semicolons and mostly double quotes, and Prettier is not installed. Don't reformat; follow the surrounding code.
+- In the client scripts `var` is for variables of a whole function or module and stands at its top level; inside blocks and loops use `let` (`for (let i …)`).
 - Keep this file short. Add a rule only if later changes must follow it and the code at hand does not show it; don't describe individual fixes here.
